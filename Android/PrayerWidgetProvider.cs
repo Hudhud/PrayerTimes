@@ -149,7 +149,7 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
             {
                 notes.Add(language.Text("— Ikke tilgængelig", "— Time unavailable"));
             }
-            if (day.IshaDayOffset == 1)
+            if (times.Any(prayer => prayer.StartsAt?.Date > day.Date))
             {
                 notes.Add(language.Text("⁺ Næste døgn", "⁺ Next day"));
             }
