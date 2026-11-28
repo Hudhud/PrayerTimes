@@ -4,6 +4,9 @@ using UserNotifications;
 
 namespace SalahTimes.iOS;
 
+internal sealed record ReminderStatus(UNAuthorizationStatus? Authorization, DateTimeOffset? LastScheduled = null,
+    int ScheduledCount = 0, bool Incomplete = false);
+
 internal sealed class PrayerReminders
 {
     private const string Prefix = "salah-";
@@ -13,35 +16,39 @@ internal sealed class PrayerReminders
     private readonly ForegroundNotifications delegateInstance = new();
     private readonly SemaphoreSlim refreshLock = new(1, 1);
 
+    public ReminderStatus Status { get; private set; } = new(null);
+    public event Action? StatusChanged;
+
     public PrayerReminders(PrayerAppState state)
     {
         this.state = state;
         center.Delegate = delegateInstance;
     }
 
-    public async Task<bool> RequestPermissionAsync()
+    public async Task RequestPermissionAsync()
     {
         var settings = await center.GetNotificationSettingsAsync();
         if (settings.AuthorizationStatus == UNAuthorizationStatus.NotDetermined)
         {
             await center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert | UNAuthorizationOptions.Sound);
-            settings = await center.GetNotificationSettingsAsync();
         }
-        return AllowsNotifications(settings.AuthorizationStatus);
     }
 
     public async Task RefreshAsync()
     {
         await refreshLock.WaitAsync();
+        UNAuthorizationStatus? authorization = null;
         try
         {
             var enabled = state.EarlyReminder || state.PrayerReminder;
+            authorization = (await center.GetNotificationSettingsAsync()).AuthorizationStatus;
             var existing = await center.GetPendingNotificationRequestsAsync();
             var oldIds = existing.Select(request => request.Identifier)
                 .Where(id => id.StartsWith(Prefix, StringComparison.Ordinal)).ToArray();
-            if (!enabled || !AllowsNotifications((await center.GetNotificationSettingsAsync()).AuthorizationStatus))
+            if (!enabled || !AllowsNotifications(authorization.Value))
             {
                 center.RemovePendingNotificationRequests(oldIds);
+                SetStatus(new(authorization));
                 return;
             }
 
@@ -78,6 +85,7 @@ internal sealed class PrayerReminders
                 .Take(MaximumPending).ToArray();
             center.RemovePendingNotificationRequests(oldIds.Except(planned.Select(notice => notice.Id)).ToArray());
 
+            var incomplete = false;
             foreach (var notice in planned)
             {
                 var delay = (notice.Due - TimeProvider.System.GetUtcNow()).TotalSeconds;
@@ -94,12 +102,29 @@ internal sealed class PrayerReminders
                 };
                 using var trigger = UNTimeIntervalNotificationTrigger.CreateTrigger(delay, repeats: false);
                 using var request = UNNotificationRequest.FromIdentifier(notice.Id, content, trigger);
-                await center.AddNotificationRequestAsync(request);
+                try
+                {
+                    await center.AddNotificationRequestAsync(request);
+                }
+                catch (NSErrorException error)
+                {
+                    Console.Error.WriteLine(error.Message);
+                    incomplete = true;
+                }
             }
+
+            var actualIds = (await center.GetPendingNotificationRequestsAsync())
+                .Select(request => request.Identifier).ToHashSet(StringComparer.Ordinal);
+            var now = TimeProvider.System.GetUtcNow();
+            var upcoming = planned.Where(notice => notice.Due > now).ToArray();
+            var confirmed = upcoming.Where(notice => actualIds.Contains(notice.Id)).ToArray();
+            SetStatus(new(authorization, confirmed.LastOrDefault()?.Due, confirmed.Length,
+                incomplete || confirmed.Length < upcoming.Length));
         }
         catch (NSErrorException error)
         {
             Console.Error.WriteLine(error.Message);
+            SetStatus(new(authorization, Incomplete: true));
         }
         finally
         {
@@ -107,7 +132,16 @@ internal sealed class PrayerReminders
         }
     }
 
-    private static bool AllowsNotifications(UNAuthorizationStatus status) =>
+    private void SetStatus(ReminderStatus status)
+    {
+        if (Status != status)
+        {
+            Status = status;
+            StatusChanged?.Invoke();
+        }
+    }
+
+    internal static bool AllowsNotifications(UNAuthorizationStatus status) =>
         status is UNAuthorizationStatus.Authorized or UNAuthorizationStatus.Provisional;
 
     private sealed record Notice(PrayerEvent Prayer, DateTimeOffset Due, bool Early)
