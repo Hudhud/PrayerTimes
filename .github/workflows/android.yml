@@ -1,0 +1,92 @@
+name: Verify Salah Times for Android
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'Android/**'
+      - 'Application/**'
+      - 'Calculation/**'
+      - 'Domain/**'
+      - 'Web/wwwroot/data/prayer-places.json'
+      - 'Web/wwwroot/data/prayer-cities-world.json'
+      - '.github/workflows/android.yml'
+      - 'global.json'
+  push:
+    branches: [master]
+    paths:
+      - 'Android/**'
+      - 'Application/**'
+      - 'Calculation/**'
+      - 'Domain/**'
+      - 'Web/wwwroot/data/prayer-places.json'
+      - 'Web/wwwroot/data/prayer-cities-world.json'
+      - '.github/workflows/android.yml'
+      - 'global.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RELEASE_BUNDLE: Android/bin/Release/net10.0-android36.0/dk.salahtimes.android.aab
+      BUNDLETOOL_VERSION: 1.18.3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install the pinned Android workload and SDK dependencies
+        run: |
+          dotnet workload install android --version "$(jq -r .sdk.version global.json)"
+          dotnet build Android/SalahTimes.Android.csproj -t:InstallAndroidDependencies \
+            -f net10.0-android36.0 -p:AcceptAndroidSDKLicenses=true \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+      - name: Build the Release bundle
+        run: dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFormats=aab
+      - name: Verify the unsigned bundle, manifest and place catalogs
+        run: |
+          bundletool="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location --retry 2 \
+            --output "$bundletool" \
+            "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$bundletool" | sha256sum --check
+          java -jar "$bundletool" validate --bundle="$RELEASE_BUNDLE"
+          java -jar "$bundletool" dump manifest --bundle="$RELEASE_BUNDLE" --module=base > "$RUNNER_TEMP/AndroidManifest.xml"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from zipfile import ZipFile
+
+          android = '{http://schemas.android.com/apk/res/android}'
+          manifest = ElementTree.parse(Path(os.environ['RUNNER_TEMP']) / 'AndroidManifest.xml').getroot()
+          assert manifest.attrib['package'] == 'dk.salahtimes.android'
+          sdk = manifest.find('uses-sdk')
+          assert sdk.get(android + 'minSdkVersion') == '26'
+          assert sdk.get(android + 'targetSdkVersion') == '36'
+          assert manifest.find('application').get(android + 'debuggable') != 'true'
+          permissions = {item.get(android + 'name') for item in manifest.findall('uses-permission')}
+          for permission in ('POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED'):
+              assert 'android.permission.' + permission in permissions, permission
+          with ZipFile(os.environ['RELEASE_BUNDLE']) as bundle:
+              files = bundle.namelist()
+              assert not any(name.startswith('META-INF/') and name.upper().endswith(('.RSA', '.DSA', '.EC'))
+                             for name in files), 'Expected an unsigned Play bundle'
+              for catalog in ('prayer-places.json', 'prayer-cities-world.json'):
+                  assert f'base/assets/{catalog}' in files, catalog
+          print('Verified the unsigned Release bundle for Android 26–36, reminder permissions and place catalogs.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salah-times-android-unsigned
+          path: ${{ env.RELEASE_BUNDLE }}
+          if-no-files-found: error
