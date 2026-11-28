@@ -41,7 +41,9 @@ function Invoke-WebDeploy {
     Write-Host $Operation
     & $msdeploy @Arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "$Operation failed with Web Deploy exit code $LASTEXITCODE."
+        $message = "$Operation failed with Web Deploy exit code $LASTEXITCODE."
+        Write-Warning $message
+        throw $message
     }
 }
 
@@ -56,8 +58,8 @@ function Set-ApplicationPool {
 }
 
 Invoke-WebDeploy 'Preview package sync' ($syncArguments + '-whatif')
-Set-ApplicationPool 'StopAppPool'
 try {
+    Set-ApplicationPool 'StopAppPool'
     Invoke-WebDeploy 'Sync package' $syncArguments
 }
 finally {
