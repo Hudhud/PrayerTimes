@@ -12,13 +12,16 @@ namespace SalahTimes.AndroidApp;
     Intent.ActionMyPackageReplaced,
     Intent.ActionTimeChanged,
     Intent.ActionTimezoneChanged,
-    AlarmManager.ActionScheduleExactAlarmPermissionStateChanged
+    AlarmManager.ActionScheduleExactAlarmPermissionStateChanged,
+    NotificationManager.ActionAppBlockStateChanged,
+    NotificationManager.ActionNotificationChannelBlockStateChanged
 })]
 public sealed class PrayerNotificationReceiver : BroadcastReceiver
 {
     internal const string ReminderKey = "prayer-reminders";
     internal const string AdhanKey = "silent-adhan";
     private const string DueAction = "dk.salahtimes.android.PRAYER_NOTICE";
+    private const string RecoveryAction = "dk.salahtimes.android.PRAYER_NOTICE_RECOVERY";
     private const string DueExtra = "due-at";
     private const string ReminderChannel = "prayer-reminders-vibration";
     private const string AdhanChannel = "adhan-vibration";
@@ -36,10 +39,10 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             return;
         }
 
-        var due = intent.Action == DueAction ? intent.GetLongExtra(DueExtra, 0) : 0;
+        var due = intent.Action is DueAction or RecoveryAction ? intent.GetLongExtra(DueExtra, 0) : 0;
         Schedule(context, due);
-        if (OperatingSystem.IsAndroidVersionAtLeast(31) &&
-            intent.Action == AlarmManager.ActionScheduleExactAlarmPermissionStateChanged &&
+        if ((intent.Action is AlarmManager.ActionScheduleExactAlarmPermissionStateChanged or
+            NotificationManager.ActionAppBlockStateChanged or NotificationManager.ActionNotificationChannelBlockStateChanged) &&
             Enabled(PrayerPreferences.Open(context)))
         {
             PrayerWidgetProvider.Refresh(context);
@@ -54,12 +57,24 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
     internal static bool CanPost(Context context) =>
         context.GetSystemService(Context.NotificationService) is NotificationManager manager && manager.AreNotificationsEnabled();
 
+    internal static string ChannelId(string key) => key == ReminderKey ? ReminderChannel : AdhanChannel;
+
+    internal static bool ChannelBlocked(Context context, string key) =>
+        context.GetSystemService(Context.NotificationService) is NotificationManager manager && ChannelBlocked(manager, key);
+
+    private static bool ChannelBlocked(NotificationManager manager, string key)
+    {
+        using var channel = manager.GetNotificationChannel(ChannelId(key)) ??
+            manager.GetNotificationChannel(key == ReminderKey ? PreviousReminderChannel : PreviousAdhanChannel);
+        return channel?.Importance == NotificationImportance.None;
+    }
+
     internal static bool CanScheduleExactly(Context context) =>
         !OperatingSystem.IsAndroidVersionAtLeast(31) ||
         (context.GetSystemService(Context.AlarmService) is AlarmManager alarms && alarms.CanScheduleExactAlarms());
 
     internal static bool HandlesPrayerRefresh(Context context, ISharedPreferences settings) =>
-        settings.GetBoolean(AdhanKey, false) && CanPost(context) && CanScheduleExactly(context);
+        settings.GetBoolean(AdhanKey, false) && CanPost(context) && !ChannelBlocked(context, AdhanKey) && CanScheduleExactly(context);
 
     private static void Schedule(Context context, long scheduledDue)
     {
@@ -70,14 +85,10 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         }
 
         var settings = PrayerPreferences.Open(context);
-        using var intent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(DueAction);
         if (!Enabled(settings) || !settings.Contains(PrayerPreferences.PlaceKey) || !notifications.AreNotificationsEnabled())
         {
-            using var pending = PendingIntent.GetBroadcast(context, 0, intent, PendingIntentFlags.NoCreate | PendingIntentFlags.Immutable);
-            if (pending is not null)
-            {
-                alarms.Cancel(pending);
-            }
+            Cancel(context, alarms, DueAction);
+            Cancel(context, alarms, RecoveryAction);
             return;
         }
 
@@ -89,8 +100,14 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
 
             var place = PrayerPreferences.SelectedPlace(context, settings);
             var hanafi = settings.GetBoolean(PrayerPreferences.HanafiKey, false);
-            var reminders = settings.GetBoolean(ReminderKey, false);
-            var adhan = settings.GetBoolean(AdhanKey, false);
+            var reminders = settings.GetBoolean(ReminderKey, false) && !ChannelBlocked(notifications, ReminderKey);
+            var adhan = settings.GetBoolean(AdhanKey, false) && !ChannelBlocked(notifications, AdhanKey);
+            if (!reminders && !adhan)
+            {
+                Cancel(context, alarms, DueAction);
+                Cancel(context, alarms, RecoveryAction);
+                return;
+            }
             var schedule = new LocalPrayerSchedule(place, PrayerPreferences.Angles(settings));
             var now = LocalTime.FromUtc(TimeProvider.System.GetUtcNow(), place.TimeZoneId);
             var date = DateOnly.FromDateTime(now.Date);
@@ -123,40 +140,15 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             {
                 foreach (var notice in ordered)
                 {
-                    var starts = notice.Prayer.StartsAt!.Value;
-                    var expires = notice.Reminder ? starts : starts + AdhanGrace;
-                    if (notice.Due.ToUnixTimeMilliseconds() >= scheduledDue && notice.Due <= now && now < expires)
+                    if (PostNotice(context, notifications, settings, notice, place.Name, now, scheduledDue) && !notice.Reminder)
                     {
-                        if (PostNotice(context, notifications, settings, notice, place.Name, now) && !notice.Reminder)
-                        {
-                            refreshWidget = true;
-                        }
+                        refreshWidget = true;
                     }
                 }
             }
 
             var next = ordered.FirstOrDefault(notice => notice.Due > now);
-            if (next is not null)
-            {
-                var time = next.Due.ToUnixTimeMilliseconds();
-                intent.PutExtra(DueExtra, time);
-                using var pending = PendingIntent.GetBroadcast(context, 0, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
-                if (CanScheduleExactly(context))
-                {
-                    try
-                    {
-                        alarms.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, time, pending);
-                    }
-                    catch (Java.Lang.SecurityException)
-                    {
-                        alarms.SetAndAllowWhileIdle(AlarmType.RtcWakeup, time, pending);
-                    }
-                }
-                else
-                {
-                    alarms.SetAndAllowWhileIdle(AlarmType.RtcWakeup, time, pending);
-                }
-            }
+            ArmAlarms(context, alarms, now, next?.Due);
 
             if (refreshWidget)
             {
@@ -166,6 +158,45 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         catch (Exception error) when (error is IOException or InvalidDataException or TimeZoneNotFoundException or Java.IO.IOException)
         {
             global::Android.Util.Log.Warn("SalahTimes", error.Message);
+        }
+    }
+
+    private static void Cancel(Context context, AlarmManager alarms, string action)
+    {
+        using var intent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(action);
+        using var pending = PendingIntent.GetBroadcast(context, 0, intent, PendingIntentFlags.NoCreate | PendingIntentFlags.Immutable);
+        if (pending is not null)
+        {
+            alarms.Cancel(pending);
+        }
+    }
+
+    private static void ArmAlarms(Context context, AlarmManager alarms, DateTimeOffset now, DateTimeOffset? next)
+    {
+        var exact = next.HasValue && CanScheduleExactly(context);
+        var due = next?.ToUnixTimeMilliseconds() ?? 0;
+        using var recoveryIntent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(RecoveryAction).PutExtra(DueExtra, due);
+        using var recovery = PendingIntent.GetBroadcast(context, 0, recoveryIntent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
+
+        // Revoking exact-alarm access cancels exact alarms. A separate inexact alarm keeps the chain alive.
+        var recoveryAt = PrayerAlarmTiming.RecoveryAt(now, next, exact).ToUnixTimeMilliseconds();
+        alarms.SetAndAllowWhileIdle(AlarmType.RtcWakeup, recoveryAt, recovery);
+        if (!exact)
+        {
+            Cancel(context, alarms, DueAction);
+            return;
+        }
+
+        using var intent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(DueAction).PutExtra(DueExtra, due);
+        using var pending = PendingIntent.GetBroadcast(context, 0, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
+        try
+        {
+            alarms.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, due, pending);
+        }
+        catch (Java.Lang.SecurityException)
+        {
+            alarms.Cancel(pending);
+            alarms.SetAndAllowWhileIdle(AlarmType.RtcWakeup, due, recovery);
         }
     }
 
@@ -189,13 +220,15 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
     }
 
     private static bool PostNotice(Context context, NotificationManager manager, ISharedPreferences settings,
-        Notice notice, string place, DateTimeOffset now)
+        Notice notice, string place, DateTimeOffset now, long scheduledDue)
     {
         var channel = notice.Reminder ? ReminderChannel : AdhanChannel;
         var deliveryTag = notice.Reminder ? PreviousReminderChannel : PreviousAdhanChannel;
         var sentKey = $"last-{deliveryTag}";
         var due = notice.Due.ToUnixTimeMilliseconds();
-        if (settings.GetLong(sentKey, 0) >= due)
+        var starts = notice.Prayer.StartsAt!.Value;
+        var expires = notice.Reminder ? starts : starts + AdhanGrace;
+        if (!PrayerAlarmTiming.CanDeliver(notice.Due, expires, now, scheduledDue, settings.GetLong(sentKey, 0)))
         {
             return false;
         }
