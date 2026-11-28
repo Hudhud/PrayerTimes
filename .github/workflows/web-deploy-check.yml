@@ -1,0 +1,21 @@
+name: Verify Web Deploy certificate
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/scripts/Deploy-Web.ps1'
+      - '.github/workflows/main.yml'
+      - '.github/workflows/web-deploy-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  certificate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Simply.com Web Deploy without credentials
+        shell: pwsh
+        run: ./.github/scripts/Deploy-Web.ps1 -CheckOnly
