@@ -390,10 +390,10 @@ test('on a narrow screen, the whole month is browsable and today is one tap away
 test('live timetable refresh keeps the next prayer above today’s date and preserves the active search', async ({ page }) => {
     await page.route('/', async route => {
         const response = await route.fetch();
-        const body = (await response.text())
-            .replace(/data-rendered-at="[^"]+"/, 'data-rendered-at="2026-11-20T20:00:01Z"')
-            .replace(/data-refresh-at="[^"]+"/, 'data-refresh-at="2026-11-20T20:00:02Z"');
-        await route.fulfill({ response, body });
+        const body = await response.text();
+        const renderedAt = body.match(/data-rendered-at="([^"]+)"/)[1];
+        const refreshAt = new Date(Date.parse(renderedAt.replace('&#x2B;', '+')) + 1000).toISOString();
+        await route.fulfill({ response, body: body.replace(/data-refresh-at="[^"]+"/, `data-refresh-at="${refreshAt}"`) });
     }, { times: 1 });
     await page.route('**/koebenhavn/i-dag?asr=standard&angles=*', async route => {
         const response = await route.fetch();
@@ -414,9 +414,9 @@ test('live timetable refresh keeps the next prayer above today’s date and pres
     await expect(search(page)).toHaveValue('Viby');
 });
 
-test('the next prayer counts down to its start and restarts for the following prayer', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-11-29T11:59:00Z') });
-    await page.clock.pauseAt(new Date('2026-11-29T12:00:00Z'));
+test('the next prayer counts down to its server time despite browser clock changes', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-11-29T14:59:00Z') });
+    await page.clock.pauseAt(new Date('2026-11-29T15:00:00Z'));
 
     async function servePrayer(route, renderedAt, startsAt, name, localTime) {
         const response = await route.fetch();
@@ -442,7 +442,8 @@ test('the next prayer counts down to its start and restarts for the following pr
     let refreshes = 0;
     await page.route('**/koebenhavn/i-dag?asr=standard&angles=*', route => {
         refreshes++;
-        return servePrayer(route, '2026-11-29T12:01:03Z', '2026-11-29T14:05:03+01:00', 'Asr', '14:05');
+        const renderedAt = refreshes === 1 ? '2026-11-29T12:01:03Z' : '2026-11-29T12:02:03Z';
+        return servePrayer(route, renderedAt, '2026-11-29T14:05:03+01:00', 'Asr', '14:05');
     });
 
     await page.goto('/koebenhavn');
@@ -457,6 +458,7 @@ test('the next prayer counts down to its start and restarts for the following pr
     expect(timeBox.y).toBe(nameBox.y);
     expect(timeBox.x).toBeGreaterThan(nameBox.x + nameBox.width);
     expect(countdownBox.y).toBeGreaterThan(timeBox.y + timeBox.height);
+    await page.clock.setSystemTime(new Date('2026-11-28T12:00:00Z'));
     await page.clock.fastForward(1000);
     await expect(countdown).toHaveText('Om 1 min. 1 sek.');
     await page.clock.fastForward(61000);
@@ -466,6 +468,9 @@ test('the next prayer counts down to its start and restarts for the following pr
     await expect(countdown).toHaveText('Om 1 t. 4 min. 0 sek.');
     await expect(page.locator('[data-prayer-announcement]')).toHaveText('Næste bøn Asr 14:05');
     expect(refreshes).toBe(1);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(countdown).toHaveText('Om 1 t. 3 min. 0 sek.');
+    expect(refreshes).toBe(2);
 });
 
 test('a 503 keeps today’s times and retry only accepts the selected Asr method', async ({ page }) => {
@@ -507,9 +512,10 @@ test('a 503 keeps today’s times and retry only accepts the selected Asr method
     await expect(page.getByRole('heading', { name: 'Næste bøn' })).toBeVisible();
 });
 
-test('at Danish midnight the previous times are historical and Isha stays current until Fajr during a failed refresh', async ({ page }) => {
+test('at Danish midnight delayed previous-day data cannot make historical times current again', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-11-29T22:59:40Z') });
     await page.clock.pauseAt(new Date('2026-11-29T22:59:45Z'));
+    let previousDayHtml;
     await page.route('**/koebenhavn?month=2026-11', async route => {
         const response = await route.fetch();
         const body = (await response.text())
@@ -522,9 +528,17 @@ test('at Danish midnight the previous times are historical and Isha stays curren
             .replace(/<span[^>]+data-current-summary=[\s\S]*?<\/span>/, '')
             .replace(/(<p class="today-context">[\s\S]*?)(<\/p>)/, (_, context, end) => `${context}
                 <span data-current-summary="listed" data-overnight-until="2026-11-29T23:00:15Z" hidden>Nu · Isha</span>${end}`);
+        previousDayHtml = body;
         await route.fulfill({ response, body });
     });
-    await page.route('**/koebenhavn/i-dag?asr=standard&angles=*', route => route.fulfill({ status: 503 }));
+    let refreshes = 0;
+    await page.route('**/koebenhavn/i-dag?asr=standard&angles=*', async route => {
+        if (++refreshes === 1) {
+            await route.fulfill({ status: 503 });
+        } else {
+            await route.fulfill({ contentType: 'text/html', body: previousDayHtml });
+        }
+    });
 
     await page.goto('/koebenhavn?month=2026-11');
     const dates = page.locator('.today-context time');
@@ -534,6 +548,8 @@ test('at Danish midnight the previous times are historical and Isha stays curren
     await page.clock.fastForward(3000);
     await expect(page.getByText(/Du ser de senest hentede tider for i dag/)).toBeVisible();
     await page.clock.fastForward(15000);
+    await expect.poll(() => refreshes).toBe(2);
+    await expect(page.locator('[data-prayer-retry]')).not.toHaveAttribute('aria-busy');
     const historical = page.getByRole('region', { name: 'Historiske bønnetider' });
     await expect(historical.getByText('Historiske bønnetider', { exact: true })).toBeVisible();
     await expect(historical.locator('.prayer-list')).toBeVisible();
@@ -642,6 +658,7 @@ test('the timetable stays current until midnight at the selected location', asyn
         const response = await route.fetch();
         const body = (await response.text())
             .replace(/data-today="[^"]+"/, 'data-today="2026-11-30"')
+            .replace(/data-rendered-at="[^"]+"/, 'data-rendered-at="2026-11-30T18:30:00-05:00"')
             .replace(/data-midnight="[^"]+"/, 'data-midnight="2026-12-01T00:00:00-05:00"');
         await route.fulfill({ response, body });
     });

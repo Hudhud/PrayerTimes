@@ -96,7 +96,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             var date = DateOnly.FromDateTime(now.Date);
             var pendingNotices = new List<Notice>(30);
 
-            // Isha can start the day after its timetable date. A Fajr reminder can also be due before midnight.
+            // Evening prayers can start after midnight. A Fajr reminder can be due before midnight.
             for (var offset = -1; offset <= 1; offset++)
             {
                 foreach (var prayer in PrayerDay.Events(schedule.Day(date.AddDays(offset)), hanafi))

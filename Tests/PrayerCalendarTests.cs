@@ -51,6 +51,30 @@ public sealed class PrayerCalendarTests
     }
 
     [Fact]
+    public void AConfirmedOvernightIshaRemainsNextWhenFajrIsUnavailable()
+    {
+        var date = new DateOnly(2026, 5, 6);
+        var schedule = new LocalPrayerSchedule(PrayerCities.Default);
+        var previousDay = schedule.Day(date.AddDays(-1));
+        var isha = PrayerDay.Events(previousDay)[^1];
+        var startsAt = DanishTime.At(date, new TimeOnly(0, 14));
+
+        Assert.Null(schedule.Day(date).Instants!.Fajr);
+        Assert.Equal(startsAt, isha.StartsAt);
+        foreach (var now in new[] { DanishTime.At(date, TimeOnly.MinValue), startsAt.AddSeconds(-1) })
+        {
+            var status = schedule.Status(now, hanafi: false);
+            Assert.Equal("Maghrib", status.Current?.Name);
+            Assert.Equal(isha, status.Next);
+            Assert.Equal(startsAt, status.RefreshAt);
+        }
+
+        var after = schedule.Status(startsAt, hanafi: false);
+        Assert.Null(after.Current);
+        Assert.Null(after.Next);
+    }
+
+    [Fact]
     public void NextPrayerFindsFajrAcrossTheMonthBoundary()
     {
         var date = new DateOnly(2026, 11, 30);
