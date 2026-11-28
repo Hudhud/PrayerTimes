@@ -15,6 +15,7 @@ internal sealed class PrayerReminders
     private readonly UNUserNotificationCenter center = UNUserNotificationCenter.Current;
     private readonly ForegroundNotifications delegateInstance = new();
     private readonly SemaphoreSlim refreshLock = new(1, 1);
+    private long refreshRevision;
 
     public ReminderStatus Status { get; private set; } = new(null);
     public event Action? StatusChanged;
@@ -36,19 +37,28 @@ internal sealed class PrayerReminders
 
     public async Task RefreshAsync()
     {
+        var revision = Interlocked.Increment(ref refreshRevision);
         await refreshLock.WaitAsync();
         UNAuthorizationStatus? authorization = null;
         try
         {
+            if (!IsCurrent(revision))
+            {
+                return;
+            }
             var enabled = state.EarlyReminder || state.PrayerReminder;
             authorization = (await center.GetNotificationSettingsAsync()).AuthorizationStatus;
             var existing = await center.GetPendingNotificationRequestsAsync();
             var oldIds = existing.Select(request => request.Identifier)
                 .Where(id => id.StartsWith(Prefix, StringComparison.Ordinal)).ToArray();
+            if (!IsCurrent(revision))
+            {
+                return;
+            }
             if (!enabled || !AllowsNotifications(authorization.Value))
             {
                 center.RemovePendingNotificationRequests(oldIds);
-                SetStatus(new(authorization));
+                SetStatus(revision, new(authorization));
                 return;
             }
 
@@ -88,6 +98,11 @@ internal sealed class PrayerReminders
             var incomplete = false;
             foreach (var notice in planned)
             {
+                // A newer refresh will reconcile the queue using the latest settings.
+                if (!IsCurrent(revision))
+                {
+                    return;
+                }
                 var delay = (notice.Due - TimeProvider.System.GetUtcNow()).TotalSeconds;
                 if (delay < 1)
                 {
@@ -118,13 +133,13 @@ internal sealed class PrayerReminders
             var now = TimeProvider.System.GetUtcNow();
             var upcoming = planned.Where(notice => notice.Due > now).ToArray();
             var confirmed = upcoming.Where(notice => actualIds.Contains(notice.Id)).ToArray();
-            SetStatus(new(authorization, confirmed.LastOrDefault()?.Due, confirmed.Length,
+            SetStatus(revision, new(authorization, confirmed.LastOrDefault()?.Due, confirmed.Length,
                 incomplete || confirmed.Length < upcoming.Length));
         }
         catch (NSErrorException error)
         {
             Console.Error.WriteLine(error.Message);
-            SetStatus(new(authorization, Incomplete: true));
+            SetStatus(revision, new(authorization, Incomplete: true));
         }
         finally
         {
@@ -132,9 +147,11 @@ internal sealed class PrayerReminders
         }
     }
 
-    private void SetStatus(ReminderStatus status)
+    private bool IsCurrent(long revision) => revision == Volatile.Read(ref refreshRevision);
+
+    private void SetStatus(long revision, ReminderStatus status)
     {
-        if (Status != status)
+        if (IsCurrent(revision) && Status != status)
         {
             Status = status;
             StatusChanged?.Invoke();

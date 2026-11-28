@@ -22,7 +22,8 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
     internal const string AdhanKey = "silent-adhan";
     private const string DueAction = "dk.salahtimes.android.PRAYER_NOTICE";
     private const string RecoveryAction = "dk.salahtimes.android.PRAYER_NOTICE_RECOVERY";
-    private const string DueExtra = "due-at";
+    private const string ArmedDueKey = "prayer-notice-armed-due";
+    private const string ArmedScheduleKey = "prayer-notice-armed-schedule";
     private const string ReminderChannel = "prayer-reminders-vibration";
     private const string AdhanChannel = "adhan-vibration";
     private const string PreviousReminderChannel = "prayer-reminders-silent";
@@ -39,8 +40,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             return;
         }
 
-        var due = intent.Action is DueAction or RecoveryAction ? intent.GetLongExtra(DueExtra, 0) : 0;
-        Schedule(context, due);
+        Schedule(context, clockChanged: intent.Action is Intent.ActionTimeChanged or Intent.ActionTimezoneChanged);
         if ((intent.Action is AlarmManager.ActionScheduleExactAlarmPermissionStateChanged or
             NotificationManager.ActionAppBlockStateChanged or NotificationManager.ActionNotificationChannelBlockStateChanged) &&
             Enabled(PrayerPreferences.Open(context)))
@@ -49,7 +49,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         }
     }
 
-    internal static void Reschedule(Context context) => Schedule(context, 0);
+    internal static void Reschedule(Context context) => Schedule(context, clockChanged: false);
 
     internal static bool Enabled(ISharedPreferences settings) =>
         settings.GetBoolean(ReminderKey, false) || settings.GetBoolean(AdhanKey, false);
@@ -76,7 +76,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
     internal static bool HandlesPrayerRefresh(Context context, ISharedPreferences settings) =>
         settings.GetBoolean(AdhanKey, false) && CanPost(context) && !ChannelBlocked(context, AdhanKey) && CanScheduleExactly(context);
 
-    private static void Schedule(Context context, long scheduledDue)
+    private static void Schedule(Context context, bool clockChanged)
     {
         if (context.GetSystemService(Context.AlarmService) is not AlarmManager alarms ||
             context.GetSystemService(Context.NotificationService) is not NotificationManager notifications)
@@ -87,8 +87,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         var settings = PrayerPreferences.Open(context);
         if (!Enabled(settings) || !settings.Contains(PrayerPreferences.PlaceKey) || !notifications.AreNotificationsEnabled())
         {
-            Cancel(context, alarms, DueAction);
-            Cancel(context, alarms, RecoveryAction);
+            CancelAlarms(context, alarms, settings);
             return;
         }
 
@@ -104,11 +103,17 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             var adhan = settings.GetBoolean(AdhanKey, false) && !ChannelBlocked(notifications, AdhanKey);
             if (!reminders && !adhan)
             {
-                Cancel(context, alarms, DueAction);
-                Cancel(context, alarms, RecoveryAction);
+                CancelAlarms(context, alarms, settings);
                 return;
             }
-            var schedule = new LocalPrayerSchedule(place, PrayerPreferences.Angles(settings));
+            var angles = PrayerPreferences.Angles(settings) ?? TwilightAngles.ForPlace(place);
+            var scheduleKey = $"{place.Slug}|{hanafi}|{angles.PreferenceValue}|" +
+                $"{settings.GetBoolean(ReminderKey, false)}|{settings.GetBoolean(AdhanKey, false)}";
+            var armedSchedule = settings.GetString(ArmedScheduleKey, null);
+            var armedDue = settings.GetLong(ArmedDueKey, 0);
+            // A resume or permission broadcast can race a delayed alarm. Consume the same armed occurrence first.
+            var scheduledDue = PrayerAlarmTiming.ArmedDue(armedDue, armedSchedule, scheduleKey, clockChanged);
+            var schedule = new LocalPrayerSchedule(place, angles);
             var now = LocalTime.FromUtc(TimeProvider.System.GetUtcNow(), place.TimeZoneId);
             var date = DateOnly.FromDateTime(now.Date);
             var pendingNotices = new List<Notice>(30);
@@ -148,6 +153,12 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             }
 
             var next = ordered.FirstOrDefault(notice => notice.Due > now);
+            var nextDue = next?.Due.ToUnixTimeMilliseconds() ?? 0;
+            if (armedSchedule != scheduleKey || armedDue != nextDue)
+            {
+                using var edit = settings.Edit();
+                edit?.PutString(ArmedScheduleKey, scheduleKey)?.PutLong(ArmedDueKey, nextDue)?.Commit();
+            }
             ArmAlarms(context, alarms, now, next?.Due);
 
             if (refreshWidget)
@@ -158,6 +169,17 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         catch (Exception error) when (error is IOException or InvalidDataException or TimeZoneNotFoundException or Java.IO.IOException)
         {
             global::Android.Util.Log.Warn("SalahTimes", error.Message);
+        }
+    }
+
+    private static void CancelAlarms(Context context, AlarmManager alarms, ISharedPreferences settings)
+    {
+        Cancel(context, alarms, DueAction);
+        Cancel(context, alarms, RecoveryAction);
+        if (settings.Contains(ArmedScheduleKey))
+        {
+            using var edit = settings.Edit();
+            edit?.Remove(ArmedScheduleKey)?.Remove(ArmedDueKey)?.Commit();
         }
     }
 
@@ -175,7 +197,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
     {
         var exact = next.HasValue && CanScheduleExactly(context);
         var due = next?.ToUnixTimeMilliseconds() ?? 0;
-        using var recoveryIntent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(RecoveryAction).PutExtra(DueExtra, due);
+        using var recoveryIntent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(RecoveryAction);
         using var recovery = PendingIntent.GetBroadcast(context, 0, recoveryIntent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
 
         // Revoking exact-alarm access cancels exact alarms. A separate inexact alarm keeps the chain alive.
@@ -187,7 +209,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             return;
         }
 
-        using var intent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(DueAction).PutExtra(DueExtra, due);
+        using var intent = new Intent(context, typeof(PrayerNotificationReceiver)).SetAction(DueAction);
         using var pending = PendingIntent.GetBroadcast(context, 0, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
         try
         {

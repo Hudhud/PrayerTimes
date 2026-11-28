@@ -28,4 +28,13 @@ public sealed class PrayerAlarmTimingTests
         Assert.False(PrayerAlarmTiming.CanDeliver(Due, expires, Due.AddTicks(-1), callback, 0));
         Assert.False(PrayerAlarmTiming.CanDeliver(Due, expires, Due.AddMinutes(2), 0, 0));
     }
+
+    [Fact]
+    public void RefreshRetainsADelayedNoticeOnlyForTheSameScheduleAndClock()
+    {
+        var armed = Due.ToUnixTimeMilliseconds();
+        Assert.Equal(armed, PrayerAlarmTiming.ArmedDue(armed, "copenhagen", "copenhagen", clockChanged: false));
+        Assert.Equal(0, PrayerAlarmTiming.ArmedDue(armed, "copenhagen", "reykjavik", clockChanged: false));
+        Assert.Equal(0, PrayerAlarmTiming.ArmedDue(armed, "copenhagen", "copenhagen", clockChanged: true));
+    }
 }
