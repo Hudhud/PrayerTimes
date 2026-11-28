@@ -66,16 +66,16 @@ public static class PrayerDay
                 .OrderBy(prayer => prayer?.StartsAt).FirstOrDefault();
         }
 
+        if (previousIsha?.StartsAt > now)
+        {
+            return previousIsha;
+        }
+
         // Leave the next prayer unspecified while an overnight prayer may still be due.
         if (now < (prayers[0].StartsAt ?? AvailableSunrise(currentDay))
             && (prayers[0].StartsAt is null || previousIsha is { StartsAt: null }))
         {
             return null;
-        }
-
-        if (previousIsha?.StartsAt > now)
-        {
-            return previousIsha;
         }
 
         var next = prayers.FirstOrDefault(prayer => prayer.StartsAt > now);
