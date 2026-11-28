@@ -1,11 +1,32 @@
 using Application.Calendars;
 using Foundation;
 using UIKit;
+using UserNotifications;
 
 namespace SalahTimes.iOS;
 
 internal sealed class SettingsViewController(PrayerAppState state, PrayerReminders reminders) : PrayerViewController(state)
 {
+    private UILabel reminderStatus = null!;
+    private UIButton allowNotifications = null!;
+    private UIButton openNotificationSettings = null!;
+    private UIButton retryReminders = null!;
+
+    public override void ViewDidLoad()
+    {
+        base.ViewDidLoad();
+        reminders.StatusChanged += RefreshReminderStatus;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            reminders.StatusChanged -= RefreshReminderStatus;
+        }
+        base.Dispose(disposing);
+    }
+
     protected override void Render()
     {
         Content.AddArrangedSubview(Card(
@@ -27,13 +48,20 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
             Label($"Fajr {angles.Fajr.ToString("0.#", State.Culture)}° · Isha {angles.Isha.ToString("0.#", State.Culture)}°"),
             Button(T("Skift vinkler", "Change angles"), ShowAngles)));
 
+        reminderStatus = Label(string.Empty, UIFontTextStyle.Footnote);
+        allowNotifications = Button(T("Tillad notifikationer", "Allow notifications"), () => _ = AllowNotificationsAsync());
+        openNotificationSettings = Button(T("Åbn iOS-indstillinger", "Open iOS Settings"),
+            () => OpenLink(UIApplication.OpenSettingsUrlString.ToString()));
+        retryReminders = Button(T("Opdatér påmindelser", "Refresh reminders"), () => _ = reminders.RefreshAsync());
         Content.AddArrangedSubview(Card(
             Label(T("Notifikationer", "Notifications"), UIFontTextStyle.Headline),
             ReminderRow(T("Påmindelse 30 min. før bøn", "Reminder 30 minutes before prayer"), early: true),
             ReminderRow(T("Besked ved bønnetid", "Notification at prayer time"), early: false),
-            Label(T("Åbn appen jævnligt for at opdatere kommende påmindelser.",
-                "Open the app regularly to refresh upcoming reminders."), UIFontTextStyle.Footnote)));
+            reminderStatus, allowNotifications, openNotificationSettings, retryReminders));
+        UpdateReminderStatus();
         Content.AddArrangedSubview(Card(
+            Button(T("Privatlivspolitik", "Privacy policy"), () => OpenLink(
+                T("https://salahtimes.dk/privatliv#iphone", "https://salahtimes.dk/en/privatliv#iphone"))),
             Button(T("Steddata fra GeoNames", "Place data from GeoNames"), () => OpenLink("https://www.geonames.org/")),
             Button("CC BY 4.0", () => OpenLink("https://creativecommons.org/licenses/by/4.0/"))));
     }
@@ -43,35 +71,20 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         var toggle = new UISwitch { On = early ? State.EarlyReminder : State.PrayerReminder, AccessibilityLabel = title };
         toggle.ValueChanged += async (_, _) =>
         {
-            if (!toggle.On)
+            var enabled = toggle.On;
+            if (enabled)
             {
-                State.SetReminder(early, enabled: false);
-                return;
-            }
-
-            toggle.Enabled = false;
-            try
-            {
-                if (await reminders.RequestPermissionAsync())
+                toggle.Enabled = false;
+                try
                 {
-                    State.SetReminder(early, enabled: true);
+                    await RequestNotificationPermissionAsync();
                 }
-                else
+                finally
                 {
-                    toggle.On = false;
-                    ShowMessage(T("Tillad notifikationer til Salah Times i iOS-indstillinger.",
-                        "Allow notifications for Salah Times in iOS Settings."));
+                    toggle.Enabled = true;
                 }
             }
-            catch (NSErrorException)
-            {
-                toggle.On = false;
-                ShowMessage(T("Notifikationer kunne ikke aktiveres. Prøv igen.", "Notifications could not be enabled. Try again."));
-            }
-            finally
-            {
-                toggle.Enabled = true;
-            }
+            State.SetReminder(early, enabled);
         };
         var row = new UIStackView([Label(title), toggle])
         {
@@ -81,6 +94,70 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         };
         toggle.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
         return row;
+    }
+
+    private async Task AllowNotificationsAsync()
+    {
+        await RequestNotificationPermissionAsync();
+        await reminders.RefreshAsync();
+    }
+
+    private async Task RequestNotificationPermissionAsync()
+    {
+        try
+        {
+            await reminders.RequestPermissionAsync();
+        }
+        catch (NSErrorException)
+        {
+            ShowMessage(T("Notifikationstilladelsen kunne ikke kontrolleres. Prøv igen.",
+                "Notification permission could not be checked. Try again."));
+        }
+    }
+
+    private void RefreshReminderStatus() => BeginInvokeOnMainThread(UpdateReminderStatus);
+
+    private void UpdateReminderStatus()
+    {
+        var enabled = State.EarlyReminder || State.PrayerReminder;
+        var status = reminders.Status;
+        allowNotifications.Hidden = !enabled || status.Authorization != UNAuthorizationStatus.NotDetermined;
+        openNotificationSettings.Hidden = !enabled || status.Authorization != UNAuthorizationStatus.Denied;
+        retryReminders.Hidden = !enabled || !status.Incomplete && status.Authorization is not null;
+
+        if (!enabled)
+        {
+            reminderStatus.Text = T("Påmindelser er slået fra.", "Reminders are off.");
+            return;
+        }
+
+        var permission = status.Authorization switch
+        {
+            UNAuthorizationStatus.Authorized => T("iOS tillader notifikationer.", "iOS allows notifications."),
+            UNAuthorizationStatus.Provisional => T("iOS leverer notifikationer stille.", "iOS delivers notifications quietly."),
+            UNAuthorizationStatus.Denied => T("iOS blokerer notifikationer.", "iOS blocks notifications."),
+            UNAuthorizationStatus.NotDetermined => T("iOS mangler din tilladelse til notifikationer.", "iOS needs your permission to send notifications."),
+            _ => T("Notifikationstilladelsen kunne ikke bekræftes.", "Notification permission could not be confirmed.")
+        };
+        if (status.Authorization is { } authorization && PrayerReminders.AllowsNotifications(authorization))
+        {
+            if (status.LastScheduled is { } due)
+            {
+                var date = LocalTime.FromUtc(due, State.Place.TimeZoneId).ToString("g", State.Culture);
+                permission += " " + T($"Planlagt antal: {status.ScheduledCount}. Sidste planlagte besked: {date}.",
+                    $"Scheduled: {status.ScheduledCount}. Last scheduled notification: {date}.");
+            }
+            else
+            {
+                permission += " " + T("Ingen kommende påmindelser er bekræftet.", "No upcoming reminders are confirmed.");
+            }
+            if (status.Incomplete)
+            {
+                permission += " " + T("Nogle påmindelser kunne ikke planlægges.", "Some reminders could not be scheduled.");
+            }
+            permission += " " + T("Åbn appen jævnligt for at opdatere påmindelserne.", "Open the app regularly to refresh reminders.");
+        }
+        reminderStatus.Text = permission;
     }
 
     private void ShowAngles()
