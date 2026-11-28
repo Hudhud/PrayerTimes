@@ -33,8 +33,9 @@ public sealed class DanishPrayerTimeCalculator
         var followingSolarMidnight = Astronomy.SearchHourAngle(Body.Sun, observer, 12, noon, +1).time;
         var sunrise = Astronomy.SearchRiseSet(Body.Sun, observer, Direction.Rise, midnight,
             nextMidnight.ut - midnight.ut, metersAboveGround: 0);
+        // The setting Sun can cross the horizon after the civil date has changed.
         var sunset = Astronomy.SearchRiseSet(Body.Sun, observer, Direction.Set, noon,
-            Math.Max(0, nextMidnight.ut - noon.ut), metersAboveGround: 0);
+            followingSolarMidnight.ut - noon.ut, metersAboveGround: 0);
 
         var fajr = sunrise is null ? null : SearchAltitude(observer, Direction.Rise, previousSolarMidnight, sunrise, -(double)angles.Fajr);
         var isha = sunset is null ? null : SearchAltitude(observer, Direction.Set, sunset, followingSolarMidnight, -(double)angles.Isha);

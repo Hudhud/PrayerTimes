@@ -1,5 +1,7 @@
+using System.Text;
 using Application.Calendars;
 using Calculation;
+using Web.Services;
 using Xunit;
 
 namespace PrayerTimes.Tests;
@@ -40,6 +42,52 @@ public sealed class WorldwidePrayerTimesTests
         var events = PrayerDay.Events(timetable);
         Assert.NotNull(events.Single(prayer => prayer.Name == "Dhuhr").StartsAt);
         Assert.Null(events.Single(prayer => prayer.Name == "Maghrib").StartsAt);
+    }
+
+    [Fact]
+    public void AnAfterMidnightSunsetBelongsToThePreviousPrayerDay()
+    {
+        var city = new PrayerCity("city-3413829", "Reykjavík", "64.13548", "-21.89541", "Atlantic/Reykjavik", "IS");
+        var date = new DateOnly(2026, 6, 21);
+        var schedule = new LocalPrayerSchedule(city);
+        var day = schedule.Day(date);
+        var followingDay = schedule.Day(date.AddDays(1));
+        var midnight = LocalTime.At(date.AddDays(1), TimeOnly.MinValue, city.TimeZoneId);
+        var sunset = midnight.AddMinutes(4);
+        var maghrib = PrayerDay.Events(day).Single(prayer => prayer.Name == "Maghrib");
+
+        Assert.Equal(sunset, maghrib.StartsAt);
+        Assert.Null(day.Instants!.Isha);
+        Assert.Single(new[] { day, followingDay }.SelectMany(row => PrayerDay.Events(row)),
+            prayer => prayer.Name == "Maghrib" && prayer.StartsAt == sunset);
+        Assert.Equal(maghrib, schedule.Status(midnight.AddSeconds(-1), hanafi: false).Next);
+        var status = schedule.Status(midnight, hanafi: false);
+        Assert.Equal("Asr", status.Current?.Name);
+        Assert.Equal(maghrib, status.Next);
+        Assert.Equal(sunset, status.RefreshAt);
+        Assert.Null(schedule.Status(sunset, hanafi: false).Next);
+
+        var ics = Encoding.UTF8.GetString(PrayerCalendarExport.Create(city, [day, followingDay], false, midnight));
+        var exportedSunset = Assert.Single(ics.Split("BEGIN:VEVENT\r\n"), entry => entry.Contains("DTSTART:20260622T000400Z"));
+        Assert.Contains("UID:city-3413829-2026-06-21-maghrib@salahtimes.dk\r\n", exportedSunset);
+    }
+
+    [Fact]
+    public void YesterdayAsrRemainsCurrentUntilItsSunsetEvenWhenTodayHasNoSunset()
+    {
+        var city = new PrayerCity("city-3133895", "Tromsø", "69.6489", "18.95508", "Europe/Oslo", "NO");
+        var schedule = new LocalPrayerSchedule(city);
+        var date = new DateOnly(2026, 5, 18);
+        var midnight = LocalTime.At(date, TimeOnly.MinValue, city.TimeZoneId);
+        var sunset = midnight.AddMinutes(28);
+
+        Assert.Null(schedule.Day(date).Instants!.Maghrib);
+        var status = schedule.Status(midnight, hanafi: false);
+        Assert.Equal(sunset, status.Next?.StartsAt);
+        Assert.Equal("Maghrib", status.Next?.Name);
+        Assert.Equal("Asr", status.Current?.Name);
+        Assert.Equal(sunset, status.RefreshAt);
+        Assert.Null(schedule.Status(sunset, hanafi: false).Current);
     }
 
     [Fact]

@@ -55,30 +55,31 @@ public static class PrayerDay
             return null;
         }
 
-        var previousIsha = days.TryGetValue(today.AddDays(-1), out var previousDay)
-            ? Events(previousDay, hanafi)[^1]
-            : null;
+        var previousEvening = days.TryGetValue(today.AddDays(-1), out var previousDay)
+            ? Events(previousDay, hanafi).TakeLast(2).ToArray()
+            : [];
         var prayers = Events(currentDay, hanafi);
 
         if (currentDay.HasUnavailableSunEvents)
         {
-            return prayers.Append(previousIsha).Where(prayer => prayer?.StartsAt > now)
-                .OrderBy(prayer => prayer?.StartsAt).FirstOrDefault();
+            return prayers.Concat(previousEvening).Where(prayer => prayer.StartsAt > now)
+                .MinBy(prayer => prayer.StartsAt);
+        }
+
+        var next = prayers.FirstOrDefault(prayer => prayer.StartsAt > now);
+        var previousNext = previousEvening.FirstOrDefault(prayer => prayer.StartsAt > now);
+        if (previousNext is not null)
+        {
+            return next?.StartsAt < previousNext.StartsAt ? next : previousNext;
         }
 
         // Leave the next prayer unspecified while an overnight prayer may still be due.
         if (now < (prayers[0].StartsAt ?? AvailableSunrise(currentDay))
-            && (prayers[0].StartsAt is null || previousIsha is { StartsAt: null }))
+            && (prayers[0].StartsAt is null || previousEvening.LastOrDefault() is { StartsAt: null }))
         {
             return null;
         }
 
-        if (previousIsha?.StartsAt > now)
-        {
-            return previousIsha;
-        }
-
-        var next = prayers.FirstOrDefault(prayer => prayer.StartsAt > now);
         if (next is not null || prayers[^1].StartsAt is null)
         {
             return next;
@@ -105,7 +106,16 @@ public static class PrayerDay
         var prayers = Events(day, hanafi);
         if (day.HasUnavailableSunEvents)
         {
-            return null;
+            if (!days.TryGetValue(today.AddDays(-1), out var previousDay))
+            {
+                return null;
+            }
+
+            // The previous day's Asr can have a known end even if today's sunset is absent.
+            var previousPrayers = Events(previousDay, hanafi);
+            var previousAsr = previousPrayers[^3];
+            var previousMaghrib = previousPrayers[^2];
+            return previousAsr.StartsAt <= now && previousMaghrib.StartsAt > now ? previousAsr : null;
         }
         if (now >= AvailableSunrise(day) && now < prayers[1].StartsAt)
         {

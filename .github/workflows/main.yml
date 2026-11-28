@@ -55,14 +55,10 @@ jobs:
           --runtime win-x86
           --self-contained true
       - name: Deploy to Simply with Web Deploy
-        uses: rasmusbuchholdt/simply-web-deploy@2.2.0
-        with:
-          website-name: salahtimes.dk
-          server-computer-name: https://nt38.unoeuro.com:8172
-          server-username: salahtimes.dk
-          server-password: ${{ secrets.SERVER_PASSWORD }}
-          source-path: '\publish\'
-          target-delete: false
+        shell: pwsh
+        env:
+          WEB_DEPLOY_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+        run: ./.github/scripts/Deploy-Web.ps1 -PublishPath ./publish
 
   smoke:
     if: always() && (needs.deploy.result == 'success' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')

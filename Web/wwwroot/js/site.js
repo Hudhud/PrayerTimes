@@ -120,28 +120,33 @@ if (timetable) {
             throw error;
         }
     }
-    let refreshAt;
     let timer;
     let midnightTimer;
     let countdownTimer;
     let overnightTimer;
     let calendarDate = timetable.dataset.today;
     let updating = false;
+    let serverTimeAtAnchor = Date.parse(timetable.dataset.renderedAt);
+    let anchorAt = performance.now();
+
+    function timetableNow(at = performance.now()) {
+        return serverTimeAtAnchor + (at - anchorAt);
+    }
 
     function scheduleRefresh(delay) {
         clearTimeout(timer);
-        refreshAt = Date.now() + delay;
-        timer = window.setTimeout(() => refreshTimetable(), delay);
+        timer = window.setTimeout(refreshTimetable, Math.ceil(delay));
     }
 
     function scheduleFromTimetable() {
-        const delay = Date.parse(timetable.dataset.refreshAt) - Date.parse(timetable.dataset.renderedAt);
+        const now = timetableNow();
+        const delay = Date.parse(timetable.dataset.refreshAt) - now;
         scheduleRefresh(Number.isFinite(delay) ? Math.max(1000, delay + 1000) : 60000);
 
         clearTimeout(midnightTimer);
-        const untilMidnight = Date.parse(timetable.dataset.midnight) - Date.now();
+        const untilMidnight = Date.parse(timetable.dataset.midnight) - now;
         if (untilMidnight > 0) {
-            midnightTimer = window.setTimeout(() => refreshTimetable(true), untilMidnight);
+            midnightTimer = window.setTimeout(refreshTimetable, Math.ceil(untilMidnight));
         }
     }
 
@@ -165,7 +170,7 @@ if (timetable) {
             return;
         }
 
-        const remaining = Date.parse(card.querySelector('time')?.dateTime) - Date.now();
+        const remaining = Date.parse(card.querySelector('time')?.dateTime) - timetableNow();
         if (!Number.isFinite(remaining)) {
             countdown.hidden = true;
             return;
@@ -194,7 +199,7 @@ if (timetable) {
         }
 
         const until = Date.parse(summary.dataset.overnightUntil);
-        const remaining = until - Date.now();
+        const remaining = until - timetableNow();
         const outsideTimetable = summary.dataset.currentSummary === 'outside';
         summary.hidden = stale ? !(remaining > 0) : !outsideTimetable || remaining <= 0;
         if (!summary.hidden && remaining > 0) {
@@ -203,7 +208,8 @@ if (timetable) {
     }
 
     function updateDisplayedDate() {
-        const today = localDate?.format(new Date()) ?? timetable.dataset.today;
+        const now = timetableNow();
+        const today = localDate && Number.isFinite(now) ? localDate.format(now) : timetable.dataset.today;
         const hasTimes = Boolean(timetable.querySelector('.prayer-list'));
         const historical = timetable.dataset.today < today;
         const stale = historical || !refreshError.hidden;
@@ -230,9 +236,9 @@ if (timetable) {
         }
     }
 
-    async function refreshTimetable(force = false) {
+    async function refreshTimetable() {
         updateDisplayedDate();
-        if (updating || document.hidden || (!force && Date.now() < refreshAt)) {
+        if (updating || document.hidden) {
             return;
         }
         // Keep a focused method link intact until the reader moves away.
@@ -247,15 +253,22 @@ if (timetable) {
         const deadline = setTimeout(() => request.abort(), 10000);
         try {
             const response = await fetch(timetable.dataset.refreshUrl, { signal: request.signal });
+            const incomingReceivedAt = performance.now();
             if (!response.ok) {
                 throw new Error('Timetable unavailable');
             }
             const html = new DOMParser().parseFromString(await response.text(), 'text/html');
             const incoming = html.querySelector('[data-refresh-url]');
+            const incomingRenderedAt = Date.parse(incoming?.dataset.renderedAt);
+            // A slow response must not wind the clock back to the instant it was rendered.
+            const previousEstimate = timetableNow(incomingReceivedAt);
+            const incomingAnchor = Number.isFinite(previousEstimate) ? Math.max(previousEstimate, incomingRenderedAt) : incomingRenderedAt;
+            const incomingNow = incomingAnchor + (performance.now() - incomingReceivedAt);
             if (incoming?.dataset.currentPlace !== timetable.dataset.currentPlace ||
                 incoming.dataset.asrMethod !== timetable.dataset.asrMethod || incoming.dataset.angles !== timetable.dataset.angles ||
-                incoming.dataset.timeZone !== timetable.dataset.timeZone ||
-                (localDate && incoming.dataset.today !== localDate.format(new Date())) || !incoming.querySelector('.prayer-list')) {
+                incoming.dataset.timeZone !== timetable.dataset.timeZone || !Number.isFinite(incomingRenderedAt) ||
+                (localDate && (incoming.dataset.today !== localDate.format(incomingRenderedAt) ||
+                    incoming.dataset.today !== localDate.format(incomingNow))) || !incoming.querySelector('.prayer-list')) {
                 throw new Error('Timetable unavailable');
             }
             if (timetable.contains(document.activeElement) && document.activeElement.matches('a')) {
@@ -277,6 +290,8 @@ if (timetable) {
 
             timetable.replaceWith(incoming);
             timetable = incoming;
+            serverTimeAtAnchor = incomingAnchor;
+            anchorAt = incomingReceivedAt;
             if (document.activeElement === retry) {
                 next.querySelector('h2').focus();
             }
@@ -296,13 +311,17 @@ if (timetable) {
 
     retry.addEventListener('click', event => {
         event.preventDefault();
-        refreshTimetable(true);
+        refreshTimetable();
     });
-    document.addEventListener('visibilitychange', () => refreshTimetable());
-    window.addEventListener('pageshow', () => refreshTimetable());
+    document.addEventListener('visibilitychange', refreshTimetable);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            refreshTimetable();
+        }
+    });
     window.addEventListener('online', () => {
         if (!refreshError.hidden) {
-            refreshTimetable(true);
+            refreshTimetable();
         }
     });
     updateDisplayedDate();
