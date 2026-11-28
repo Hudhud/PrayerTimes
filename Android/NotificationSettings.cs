@@ -38,11 +38,15 @@ public sealed partial class MainActivity
         {
             content.AddView(Label(T("Vælg et sted for at få bønnebeskeder.", "Choose a location to receive prayer notifications."), 14, Muted), MatchWidth(top: 8));
         }
-        else if (OperatingSystem.IsAndroidVersionAtLeast(31) && !PrayerNotificationReceiver.CanScheduleExactly(this))
+        else if (OperatingSystem.IsAndroidVersionAtLeast(31) && !PrayerNotificationReceiver.CanScheduleExactly(this) &&
+            (CanDeliver(PrayerNotificationReceiver.ReminderKey) || CanDeliver(PrayerNotificationReceiver.AdhanKey)))
         {
             content.AddView(Label(T("Android kan forsinke beskeder, hvis præcise alarmer er slået fra.", "Android can delay notifications when exact alarms are disabled."), 14, Muted), MatchWidth(top: 8));
             content.AddView(ActionButton(T("Tillad præcise alarmer", "Allow exact alarms"), AllowPrecisePrayerAlarms), MatchWidth(top: 7));
         }
+
+        bool CanDeliver(string key) => preferences.GetBoolean(key, false) &&
+            !PrayerNotificationReceiver.ChannelBlocked(this, key);
     }
 
     private void AddNotificationSwitch(LinearLayout options, string title, string key, bool canPost)
@@ -57,8 +61,11 @@ public sealed partial class MainActivity
         toggle.SetMinHeight(Dp(52));
         toggle.SetPadding(Dp(13), Dp(5), Dp(13), Dp(5));
         toggle.SetTextColor(Text);
-        var blocked = toggle.Checked && !canPost;
-        var blockedLabel = T("Blokeret af Android", "Blocked by Android");
+        var channelBlocked = canPost && PrayerNotificationReceiver.ChannelBlocked(this, key);
+        var blocked = toggle.Checked && (!canPost || channelBlocked);
+        var blockedLabel = channelBlocked
+            ? T("Denne beskedtype er slået fra i Android.", "This notification type is turned off in Android.")
+            : T("Blokeret af Android", "Blocked by Android");
         if (blocked)
         {
             toggle.ThumbTintList = ColorStateList.ValueOf(Muted);
@@ -85,6 +92,13 @@ public sealed partial class MainActivity
             var note = Label(blockedLabel, 13, Accent, bold: true);
             note.SetPadding(Dp(13), 0, Dp(13), Dp(8));
             options.AddView(note, MatchWidth());
+            if (channelBlocked)
+            {
+                options.AddView(ActionButton(T("Åbn indstillinger for denne beskedtype", "Open settings for this notification type"),
+                    () => OpenPrayerNotificationSettings(new Intent(DeviceSettings.ActionChannelNotificationSettings)
+                        .PutExtra(DeviceSettings.ExtraAppPackage, PackageName)
+                        .PutExtra(DeviceSettings.ExtraChannelId, PrayerNotificationReceiver.ChannelId(key)))), MatchWidth());
+            }
         }
     }
 
