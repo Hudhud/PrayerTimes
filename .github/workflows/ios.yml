@@ -38,6 +38,7 @@ jobs:
         run: >-
           dotnet build iOS/SalahTimes.iOS.csproj -c Release
           -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false
+          -p:SimulatorTabScreenshots=true
           -o "$RUNNER_TEMP/salahtimes-build"
       - name: Verify and archive simulator app
         run: |
@@ -105,14 +106,22 @@ jobs:
           done
           "$RUNNER_TEMP/check-widget" "$snapshot"
           if grep -F 'Prayer widget update failed:' "$stderr" "$stdout"; then exit 1; fi
+          for screen in calendar settings; do
+            xcrun simctl terminate "$device" dk.salahtimes.ios
+            launched=$(xcrun simctl launch --stdout="$RUNNER_TEMP/Salah-Times-iOS-$screen-stdout.log" \
+              --stderr="$RUNNER_TEMP/Salah-Times-iOS-$screen-stderr.log" \
+              "$device" dk.salahtimes.ios "--salah-tab=$screen")
+            sleep 4
+            kill -0 "${launched##*: }"
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Salah-Times-iOS-$screen.png"
+          done
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: salah-times-ios-simulator-diagnostics
           path: |
             ${{ runner.temp }}/Salah-Times-iOS.png
-            ${{ runner.temp }}/Salah-Times-iOS-launch.log
-            ${{ runner.temp }}/Salah-Times-iOS-stdout.log
-            ${{ runner.temp }}/Salah-Times-iOS-stderr.log
+            ${{ runner.temp }}/Salah-Times-iOS-*.png
+            ${{ runner.temp }}/Salah-Times-iOS-*.log
             ${{ runner.temp }}/SalahTimes.iOS*.ips
           if-no-files-found: warn

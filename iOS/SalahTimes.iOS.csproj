@@ -15,6 +15,9 @@
     <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     <WidgetBuildDir>$(MSBuildProjectDirectory)/obj/prayer-widget/$(Configuration)/$(RuntimeIdentifier)</WidgetBuildDir>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(SimulatorTabScreenshots)' == 'true' and $(RuntimeIdentifier.StartsWith('iossimulator-'))">
+    <DefineConstants>$(DefineConstants);SIMULATOR_TAB_SCREENSHOTS</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <AdditionalAppExtensions Include="$(WidgetBuildDir)" Name="SalahWidget" BuildOutput="products"
                              CodesignEntitlements="$(WidgetBuildDir)/widget.xcent" />

@@ -42,15 +42,9 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         var (current, upcoming, refresh) = State.Schedule.Status(now, State.Hanafi);
         next = upcoming;
         refreshAt = refresh;
-        NavigationItem.RightBarButtonItem = new UIBarButtonItem(T("Skift sted", "Change location"),
-            UIBarButtonItemStyle.Plain, (_, _) => OpenPlaces());
 
-        Content.Spacing = 20;
-        var place = DisplayLabel(State.Place.Name, 34, UIFontWeight.Bold, PrayerTheme.Text);
-        place.AccessibilityTraits |= UIAccessibilityTrait.Header;
-        var dateLabel = Label(DateText(date), UIFontTextStyle.Subheadline);
-        dateLabel.TextColor = PrayerTheme.Muted;
-        Content.AddArrangedSubview(new UIStackView([place, dateLabel]) { Axis = UILayoutConstraintAxis.Vertical, Spacing = 2 });
+        Content.Spacing = 18;
+        Content.AddArrangedSubview(PlaceHeader(DateText(date), prominent: true));
         AddNextPrayer(now);
 
         var day = State.Schedule.Day(date);
@@ -76,9 +70,7 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
             schedule.AddArrangedSubview(UnavailableTimesNote());
         }
         Content.AddArrangedSubview(schedule);
-        var details = Label($"{State.Place.TimeZoneId}   ·   Asr · {(State.Hanafi ? "Hanafi" : "Standard")}", UIFontTextStyle.Footnote);
-        details.TextColor = PrayerTheme.Muted;
-        Content.AddArrangedSubview(details);
+        Content.AddArrangedSubview(MutedLabel($"{LocationTimeLabel} · Asr {(State.Hanafi ? "Hanafi" : "Standard")}"));
     }
 
     private void AddNextPrayer(DateTimeOffset now)

@@ -9,6 +9,9 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
     protected PrayerAppState State { get; } = state;
     protected UIStackView Content { get; private set; } = null!;
     protected string T(string danish, string english) => State.Text(danish, english);
+    protected string LocationTimeLabel => State.Place.CountryCode == "DK"
+        ? T("Dansk lokal tid", "Local time in Denmark")
+        : State.Place.TimeZoneId.Replace('_', ' ');
 
     public override void ViewDidLoad()
     {
@@ -57,6 +60,61 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
             Lines = 0, AdjustsFontForContentSizeCategory = true
         };
 
+    protected UILabel Heading(string text, UIFontTextStyle style = UIFontTextStyle.Headline)
+    {
+        var label = Label(text, style);
+        label.AccessibilityTraits |= UIAccessibilityTrait.Header;
+        return label;
+    }
+
+    protected UILabel MutedLabel(string text, UIFontTextStyle style = UIFontTextStyle.Footnote)
+    {
+        var label = Label(text, style);
+        label.TextColor = PrayerTheme.Muted;
+        return label;
+    }
+
+    protected UIStackView PlaceHeader(string? subtitle = null, bool prominent = false)
+    {
+        var city = RowButton(State.Place.Name, OpenPlaces, style: prominent ? UIFontTextStyle.LargeTitle : UIFontTextStyle.Title2);
+        city.AccessibilityTraits |= UIAccessibilityTrait.Header;
+        city.AccessibilityLabel = T($"Skift sted. Nuværende sted er {State.Place.Name}.",
+            $"Change location. Current location is {State.Place.Name}.");
+        var header = new UIStackView([city]) { Axis = UILayoutConstraintAxis.Vertical, Spacing = 0 };
+        if (subtitle is not null)
+        {
+            header.AddArrangedSubview(MutedLabel(subtitle, UIFontTextStyle.Subheadline));
+        }
+        return header;
+    }
+
+    protected static UIButton RowButton(string title, Action action, string systemImage = "chevron.right",
+        UIFontTextStyle style = UIFontTextStyle.Body)
+    {
+        var button = UIButton.FromType(UIButtonType.System);
+        var configuration = UIButtonConfiguration.PlainButtonConfiguration;
+        configuration.Title = title;
+        configuration.BaseForegroundColor = PrayerTheme.Text;
+        configuration.Image = UIImage.GetSystemImage(systemImage)?.ApplyTintColor(PrayerTheme.Muted, UIImageRenderingMode.AlwaysOriginal);
+        configuration.ImagePlacement = NSDirectionalRectEdge.Trailing;
+        configuration.ImagePadding = 10;
+        configuration.PreferredSymbolConfigurationForImage = UIImageSymbolConfiguration.Create(12, UIImageSymbolWeight.Semibold);
+        configuration.ContentInsets = new NSDirectionalEdgeInsets(2, 0, 2, 0);
+        configuration.TitleLineBreakMode = UILineBreakMode.WordWrap;
+        configuration.TitleTextAttributesTransformer = attributes => new UIStringAttributes(attributes)
+        {
+            Font = style == UIFontTextStyle.LargeTitle
+                ? UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(34, UIFontWeight.Bold))
+                : UIFont.GetPreferredFontForTextStyle(style)
+        }.Dictionary;
+        button.Configuration = configuration;
+        button.HorizontalAlignment = UIControlContentHorizontalAlignment.Fill;
+        button.TitleLabel!.AdjustsFontForContentSizeCategory = true;
+        button.HeightAnchor.ConstraintGreaterThanOrEqualTo(44).Active = true;
+        button.TouchUpInside += (_, _) => action();
+        return button;
+    }
+
     protected static UIButton Button(string title, Action action)
     {
         var button = UIButton.FromType(UIButtonType.System);
@@ -102,6 +160,7 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
     protected UIStackView Times(DailyPrayerTimes day)
     {
         var list = Card();
+        list.Spacing = 8;
         foreach (var prayer in DailyEvents(day))
         {
             var value = prayer.Time ?? "—";
@@ -109,11 +168,21 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
             {
                 value += T(" · Næste døgn", " · Next day");
             }
+            if (list.ArrangedSubviews.Length > 0)
+            {
+                var divider = new UIView { BackgroundColor = PrayerTheme.Outline, AccessibilityElementsHidden = true };
+                divider.HeightAnchor.ConstraintEqualTo(1).Active = true;
+                list.AddArrangedSubview(divider);
+            }
             var title = Label(prayer.Name);
             var time = Label(value, UIFontTextStyle.Callout);
+            time.Font = UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.MonospacedDigitSystemFontOfSize(16, UIFontWeight.Semibold));
             time.TextAlignment = UITextAlignment.Right;
             time.SetContentHuggingPriority((float)UILayoutPriority.DefaultHigh, UILayoutConstraintAxis.Horizontal);
-            var row = new UIStackView([title, time]) { Axis = UILayoutConstraintAxis.Horizontal, Spacing = 8 };
+            var row = new UIStackView([title, time])
+            {
+                Axis = UILayoutConstraintAxis.Horizontal, Alignment = UIStackViewAlignment.FirstBaseline, Spacing = 8
+            };
             list.AddArrangedSubview(row);
         }
         if (day.HasUnavailableTimes)

@@ -37,6 +37,17 @@ internal sealed class SalahTabs : UITabBarController
             tabs[index].TabBarItem = new UITabBarItem("", UIImage.GetSystemImage(icons[index]), index);
         }
         ViewControllers = tabs;
+#if SIMULATOR_TAB_SCREENSHOTS
+        var arguments = Foundation.NSProcessInfo.ProcessInfo.Arguments;
+        if (arguments.Contains("--salah-tab=calendar"))
+        {
+            SelectedIndex = 1;
+        }
+        else if (arguments.Contains("--salah-tab=settings"))
+        {
+            SelectedIndex = 2;
+        }
+#endif
         View!.BackgroundColor = PrayerTheme.Background;
         Refresh();
         state.Changed += Refresh;
@@ -50,7 +61,7 @@ internal sealed class SalahTabs : UITabBarController
         for (var index = 0; index < screens.Length; index++)
         {
             screens[index].Title = titles[index];
-            tabs[index].TabBarItem.Title = index == 2 ? state.Text("Indstil", "Settings") : titles[index];
+            tabs[index].TabBarItem.Title = titles[index];
             tabs[index].TabBarItem.AccessibilityLabel = titles[index];
             screens[index].Refresh();
         }
