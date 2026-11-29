@@ -29,11 +29,15 @@ struct PrayerEntry {
     let english: Bool
     let moment: PrayerMoment?
     let timeZone: TimeZone?
-    let validUntil: Date?
+    // Scheduled entries share the snapshot's immutable array. The rendered
+    // view keeps just the selected moment.
+    var snapshot: WidgetSnapshot? = nil
 
     func forDisplay(at renderDate: Date) -> PrayerEntry {
-        guard let validUntil, renderDate >= validUntil else { return self }
-        return PrayerEntry(date: date, city: city, english: english, moment: nil, timeZone: timeZone, validUntil: nil)
+        guard let snapshot else { return self }
+        let effectiveDate = max(date, renderDate)
+        return PrayerEntry(date: effectiveDate, city: city, english: english,
+                          moment: snapshot.moment(at: effectiveDate), timeZone: timeZone)
     }
 
     var nextCountdown: (prayer: NextPrayer, interval: ClosedRange<Date>)? {
@@ -61,29 +65,27 @@ struct WidgetSnapshot: Decodable {
     let expires: TimeInterval
     let moments: [PrayerMoment]
 
+    fileprivate func moment(at date: Date) -> PrayerMoment? {
+        let instant = date.timeIntervalSince1970
+        guard instant < expires, let active = moments.last(where: { $0.at <= instant }) else { return nil }
+        // A missing transition leaves the current prayer unknown after the last known deadline.
+        if let next = active.next, next.starts <= instant { return nil }
+        return active
+    }
+
     func entries(from now: Date) -> [PrayerEntry] {
         let timeZone = timeZoneId.flatMap(TimeZone.init(identifier:))
-        func entry(_ date: Date, _ moment: PrayerMoment?, until end: Date? = nil) -> PrayerEntry {
-            let prayerStart = moment?.next.map { Date(timeIntervalSince1970: $0.starts) }
-            let validUntil = [end, prayerStart].compactMap { $0 }.min()
-            return PrayerEntry(date: date, city: city, english: english, moment: moment,
-                               timeZone: timeZone, validUntil: validUntil)
+        func entry(_ date: Date, _ moment: PrayerMoment?) -> PrayerEntry {
+            PrayerEntry(date: date, city: city, english: english, moment: moment, timeZone: timeZone, snapshot: self)
         }
         let current = now.timeIntervalSince1970
         guard current < expires else { return [entry(now, nil)] }
 
-        var result: [PrayerEntry] = []
-        var start = now
-        var active = moments.last { $0.at <= current }
+        var result = [entry(now, moment(at: now))]
         for upcoming in moments where current < upcoming.at && upcoming.at < expires {
-            let boundary = Date(timeIntervalSince1970: upcoming.at)
-            result.append(entry(start, active, until: boundary))
-            start = boundary
-            active = upcoming
+            result.append(entry(Date(timeIntervalSince1970: upcoming.at), upcoming))
         }
-        let expiry = Date(timeIntervalSince1970: expires)
-        result.append(entry(start, active, until: expiry))
-        result.append(entry(expiry, nil))
+        result.append(entry(Date(timeIntervalSince1970: expires), nil))
         return result
     }
 }

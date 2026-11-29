@@ -21,8 +21,12 @@ precondition(entries[1].nextCountdown?.interval == date(200)...date(210))
 // WidgetKit can render future entries ahead of time or evaluate an old entry late.
 precondition(entries[1].forDisplay(at: date(150)).nextCountdown != nil)
 precondition(entries[0].forDisplay(at: date(199)).nextCountdown != nil)
-precondition(entries[0].forDisplay(at: date(200)).moment == nil)
+let newDay = entries[0].forDisplay(at: date(200))
+precondition(newDay.moment?.current?.name == "Maghrib" && newDay.moment?.rows.first?.name == "Fajr")
+precondition(newDay.nextCountdown?.interval.upperBound == date(210))
+precondition(entries[1].forDisplay(at: date(210)).moment?.current?.name == "Fajr")
 precondition(entries[1].forDisplay(at: date(210)).nextCountdown == nil)
+precondition(entries[0].forDisplay(at: date(500)).moment == nil)
 precondition(entries[1].moment?.current?.name == "Maghrib" && entries[1].moment?.current?.isInDailyList == false)
 precondition(entries[1].moment?.rows.first?.name == "Fajr")
 precondition(entries[1].moment?.rows.first?.time == nil)
@@ -31,7 +35,7 @@ precondition(entries[2].nextCountdown == nil)
 precondition(entries[3].moment == nil && entries[3].nextCountdown == nil && entries[3].english)
 precondition(entries[3].nextCountdown == nil)
 // A stale moment must not show a prayer whose start time has already arrived.
-let staleEntry = PrayerEntry(date: date(210), city: snapshot.city, english: true, moment: entries[1].moment, timeZone: nil, validUntil: date(500))
+let staleEntry = PrayerEntry(date: date(210), city: snapshot.city, english: true, moment: entries[1].moment, timeZone: nil)
 precondition(staleEntry.moment?.next != nil && staleEntry.nextCountdown == nil)
 let expired = snapshot.entries(from: date(501))
 precondition(expired.count == 1 && expired[0].date == date(501) && expired[0].moment == nil)
@@ -54,13 +58,17 @@ let overnightJSON = """
 {"city":"Tokyo","english":true,"timeZoneId":"Asia/Tokyo","expires":75000,
  "moments":[{"at":53940,"next":{"name":"Isha","time":"00:05","starts":54300},"rows":[]},
             {"at":54000,"next":{"name":"Isha","time":"00:05","starts":54300},"rows":[]},
-            {"at":54300,"rows":[]}]}
+            {"at":54300,"current":{"name":"Isha","isInDailyList":false},"next":{"name":"Fajr","time":"05:00","starts":72000},"rows":[]}]}
 """
 let overnight = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(overnightJSON.utf8))
 let overnightEntries = overnight.entries(from: date(53940))
-precondition(overnightEntries[0].nextDayLabel == "Tomorrow")
+precondition(overnightEntries[0].forDisplay(at: date(53999)).nextDayLabel == "Tomorrow")
+let justAfterMidnight = overnightEntries[0].forDisplay(at: date(54001))
+precondition(justAfterMidnight.nextDayLabel == nil && justAfterMidnight.nextCountdown?.interval.upperBound == date(54300))
 precondition(overnightEntries[1].nextCountdown?.prayer.name == "Isha" && overnightEntries[1].nextDayLabel == nil)
-precondition(overnightEntries[2].nextCountdown == nil && overnightEntries[2].nextDayLabel == nil)
+let afterIsha = overnightEntries[0].forDisplay(at: date(54301))
+precondition(afterIsha.moment?.current?.name == "Isha" && afterIsha.nextCountdown?.prayer.name == "Fajr")
+precondition(afterIsha.nextCountdown?.interval.upperBound == date(72000) && afterIsha.nextDayLabel == nil)
 let legacyOvernightJSON = overnightJSON.replacingOccurrences(of: "\"timeZoneId\":\"Asia/Tokyo\",", with: "")
 let legacyOvernight = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(legacyOvernightJSON.utf8))
 precondition(legacyOvernight.entries(from: date(53940))[0].nextDayLabel == nil)
@@ -88,5 +96,15 @@ if let path = CommandLine.arguments.dropFirst().first {
     })
     let current = real.entries(from: Date())
     precondition(current[0].moment != nil && current.last?.moment == nil)
+    // Render an old entry across every actual transition, including sunrise,
+    // city midnight and changes of prayer in the host-generated timetable.
+    let first = real.entries(from: Date(timeIntervalSince1970: real.moments[0].at))[0]
+    for expected in real.moments {
+        let rendered = first.forDisplay(at: Date(timeIntervalSince1970: expected.at))
+        precondition(rendered.moment?.at == expected.at)
+        precondition(rendered.moment?.current?.name == expected.current?.name)
+        precondition(rendered.nextCountdown?.interval.upperBound.timeIntervalSince1970 == expected.next?.starts)
+    }
+    precondition(first.forDisplay(at: Date(timeIntervalSince1970: real.expires)).moment == nil)
     print("Decoded the shared snapshot for \(real.city) with \(real.moments.count) transitions")
 }

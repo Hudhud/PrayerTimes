@@ -14,7 +14,7 @@ private struct PrayerProvider: TimelineProvider {
            let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
             return snapshot.entries(from: now)
         }
-        return [PrayerEntry(date: now, city: nil, english: systemEnglish, moment: nil, timeZone: nil, validUntil: nil)]
+        return [PrayerEntry(date: now, city: nil, english: systemEnglish, moment: nil, timeZone: nil)]
     }
 
     func placeholder(in context: Context) -> PrayerEntry {
@@ -25,7 +25,7 @@ private struct PrayerProvider: TimelineProvider {
         let current = CurrentPrayer(name: "Dhuhr", isInDailyList: true)
         return PrayerEntry(date: now, city: "København", english: systemEnglish,
                           moment: PrayerMoment(at: now.timeIntervalSince1970, current: current, next: next, rows: rows),
-                          timeZone: TimeZone(identifier: "Europe/Copenhagen"), validUntil: nil)
+                          timeZone: TimeZone(identifier: "Europe/Copenhagen"))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerEntry) -> Void) {
