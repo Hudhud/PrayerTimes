@@ -102,7 +102,7 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         nextTime.AdjustsFontSizeToFitWidth = true;
         nextTime.MinimumScaleFactor = 0.5f;
         nextTime.Hidden = next?.Time is null;
-        nextTime.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
+        nextTime.SetContentHuggingPriority((float)UILayoutPriority.DefaultHigh, UILayoutConstraintAxis.Horizontal);
         headline = new UIStackView([nextName, nextTime])
         {
             Axis = UILayoutConstraintAxis.Horizontal, Alignment = UIStackViewAlignment.FirstBaseline, Spacing = 8
