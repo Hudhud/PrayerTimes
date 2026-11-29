@@ -1,6 +1,7 @@
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Views;
+using Android.Views.Accessibility;
 using Android.Widget;
 using Application.Calendars;
 using Domain.Models;
@@ -257,11 +258,14 @@ public sealed partial class MainActivity
         {
             var day = date;
             var group = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            var button = ActionButton(DateLabel(day, expanded: false));
+            var button = ActionButton("");
             button.Gravity = GravityFlags.CenterVertical | GravityFlags.Left;
             button.SetPadding(Dp(13), Dp(4), Dp(13), Dp(4));
             button.Background = Pressable(Surface, 12);
             button.SetTextColor(day == displayedToday ? Accent : Text);
+            button.SetAccessibilityDelegate(new CalendarDateDisclosure(() => selectedDate == day,
+                T("Vis bønnetider", "Show prayer times"), T("Skjul bønnetider", "Hide prayer times")));
+            SetCalendarDateDisclosure(day, button, expanded: false);
             group.AddView(button, MatchWidth());
             var schedule = new LinearLayout(this) { Orientation = Orientation.Vertical };
             schedule.SetPadding(Dp(8), 0, Dp(8), Dp(7));
@@ -290,21 +294,31 @@ public sealed partial class MainActivity
     private void SelectDate(DateOnly date, Button button, LinearLayout panel)
     {
         var previousDate = selectedDate;
+        selectedDate = null;
         if (previousDate is { } previous && openDateButton is not null && openDatePanel is not null)
         {
-            openDateButton.Text = DateLabel(previous, expanded: false);
-            openDateButton.Selected = false;
+            SetCalendarDateDisclosure(previous, openDateButton, expanded: false);
             openDatePanel.RemoveAllViews();
             openDatePanel.Visibility = ViewStates.Gone;
         }
 
-        selectedDate = null;
         openDateButton = null;
         openDatePanel = null;
         if (previousDate != date)
         {
             OpenDate(date, button, panel);
-            ScrollToCalendarDate();
+            if (GetSystemService(AccessibilityService) is AccessibilityManager { IsTouchExplorationEnabled: true })
+            {
+                AfterLayout(button, () =>
+                {
+                    using var bounds = new Rect(0, 0, button.Width, button.Height);
+                    button.RequestRectangleOnScreen(bounds, immediate: true);
+                });
+            }
+            else
+            {
+                ScrollToCalendarDate();
+            }
         }
     }
 
@@ -329,16 +343,39 @@ public sealed partial class MainActivity
         selectedDate = date;
         openDateButton = button;
         openDatePanel = panel;
-        button.Text = DateLabel(date, expanded: true);
-        button.Selected = true;
+        SetCalendarDateDisclosure(date, button, expanded: true);
         panel.AddView(BuildPrayerTimes(Day(date)), MatchWidth());
         panel.Visibility = ViewStates.Visible;
     }
 
-    private string DateLabel(DateOnly date, bool expanded)
+    private void SetCalendarDateDisclosure(DateOnly date, Button button, bool expanded)
     {
-        var today = date == displayedToday ? T(" · I dag", " · Today") : "";
-        return $"{Capitalize(date.ToString(T("dddd d. MMMM", "dddd d MMMM"), UiCulture))}{today}  {(expanded ? "⌃" : "⌄")}";
+        var dateLabel = Capitalize(date.ToString(T("dddd d. MMMM", "dddd d MMMM"), UiCulture));
+        var today = date == displayedToday ? T("I dag", "Today") : null;
+        var visibleLabel = today is null ? dateLabel : $"{dateLabel} · {today}";
+        var label = today is null ? dateLabel : $"{dateLabel}, {today}";
+        button.Text = $"{visibleLabel}  {(expanded ? "⌃" : "⌄")}";
+        var state = expanded ? T("Foldet ud", "Expanded") : T("Foldet sammen", "Collapsed");
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            button.ContentDescription = label;
+            button.StateDescription = state;
+        }
+        else
+        {
+            button.ContentDescription = $"{label}, {state}";
+        }
+    }
+
+    private sealed class CalendarDateDisclosure(Func<bool> isExpanded, string expand, string collapse) : View.AccessibilityDelegate
+    {
+        public override void OnInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info)
+        {
+            base.OnInitializeAccessibilityNodeInfo(host, info);
+            using var label = new Java.Lang.String(isExpanded() ? collapse : expand);
+            using var click = new AccessibilityNodeInfo.AccessibilityAction((int)global::Android.Views.Accessibility.Action.Click, label);
+            info.AddAction(click);
+        }
     }
 
     private void ChangeMonth(int direction)
