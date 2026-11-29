@@ -4,9 +4,11 @@ The UIKit app uses the same prayer calculations and GeoNames catalogs as Android
 
 Prayer notifications are local. Depending on the enabled options, the app schedules up to 60 upcoming reminders and refreshes the queue when it opens. Missing solar events are omitted from reminders.
 
-## Home Screen widget
+## Home Screen and Lock Screen widgets
 
 Open the app once, then touch and hold the iPhone Home Screen, choose **Edit → Add Widget**, and search for **Salah Times**. The small widget shows the selected city's next prayer, local start time and countdown. The medium widget also shows the five times for the day. Tap the widget to open the app.
+
+To show the next prayer and its local start time on the Lock Screen, touch and hold the Lock Screen, tap **Customize → Lock Screen → Add Widgets**, and select the rectangular **Salah Times** widget.
 
 Each time the app opens on a new local date or its city, angles, Asr method or language changes, it prepares two weeks of WidgetKit entries in the shared App Group. Prayer changes and city midnights are calculated by the same scheduler as the app. Missing times appear as a dash in the daily list. When the saved timetable expires, the widget prompts you to open Salah Times.
 
@@ -51,4 +53,4 @@ for bundle in "$app" "$widget"; do
 done
 ```
 
-The signed entitlements and embedded profile for each bundle must include `group.dk.salahtimes.ios` and the corresponding application identifier. After Apple processes the build, add it to the internal TestFlight group. On an iPhone, add both widget sizes, change the app city, language and Asr method, and check the resulting city, labels and local prayer times. Also check worldwide city search, the offline timetable and notification delivery.
+The signed entitlements and embedded profile for each bundle must include `group.dk.salahtimes.ios` and the corresponding application identifier. After Apple processes the build, add it to the internal TestFlight group. On an iPhone, add both Home Screen widget sizes and the rectangular Lock Screen widget. Change the app city, language and Asr method, and check the widgets' labels and local prayer times. Also check worldwide city search, the offline timetable and notification delivery.
