@@ -54,11 +54,18 @@
         </form>
     </dialog>
     <p class="print-city">@Model.City.Name · @TimeLabel(Model.City) · Asr @(Model.Hanafi ? "Hanafi" : "standard")</p>
-    @if (!hasMonth)
+    @if (!completeMonth)
     {
-        <p>@T("Månedsoversigten er midlertidigt utilgængelig.", "The monthly timetable is temporarily unavailable.")</p>
+        <p class="calendar-note" data-calendar-incomplete>
+            @(hasMonth
+                ? T("Månedsoversigten er ufuldstændig. Nogle datoer mangler.", "Some dates are missing from the monthly timetable.")
+                : T("Månedsoversigten er midlertidigt utilgængelig.", "The monthly timetable is temporarily unavailable."))
+            <a asp-route="City" asp-route-city="@Model.City.Slug" asp-route-month="@month"
+               asp-route-week="@(Model.SelectedDate is { } selected ? CalendarViewModel.DayParameter(selected) : null)"
+               asp-fragment="month-title">@T("Prøv igen", "Try again")</a>
+        </p>
     }
-    else
+    @if (hasMonth)
     {
         <details class="calendar-options">
             <summary>@(completeMonth ? T("Udskriv og eksportér", "Print and export") : T("Udskriv", "Print"))</summary>
@@ -71,10 +78,6 @@
                 }
             </div>
         </details>
-        @if (!completeMonth)
-        {
-            <p>@T("Månedsoversigten er ufuldstændig. Nogle datoer mangler.", "Some dates are missing from the monthly timetable.")</p>
-        }
         <div class="mobile-calendar month-days">
             @foreach (var day in Model.Days)
             {
