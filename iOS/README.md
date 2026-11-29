@@ -6,7 +6,7 @@ Prayer notifications are local. Depending on the enabled options, the app schedu
 
 ## Home Screen and Lock Screen widgets
 
-Open the app once, then touch and hold the iPhone Home Screen, choose **Edit → Add Widget**, and search for **Salah Times**. The small widget shows the current prayer and the next prayer’s local start time. The medium widget shows the five times for the day and highlights the current prayer. If the current prayer belongs to yesterday's timetable, a badge shows it next to the summary. The timestamp shows when the displayed prayer status applies. Tap the widget to open Today and see the live countdown.
+Open the app once, then touch and hold the iPhone Home Screen, choose **Edit → Add Widget**, and search for **Salah Times**. The small widget shows the current prayer and the next prayer’s local start time. The medium widget shows the five times for the day and highlights the current prayer. If the current prayer belongs to yesterday's timetable, a badge shows it next to the summary. The timestamp shows when the displayed prayer status applies. Tap the widget to open the app. Today shows the live countdown.
 
 To show the current prayer, the next prayer’s local start time and the snapshot timestamp on the Lock Screen, touch and hold the Lock Screen, tap **Customize → Lock Screen → Add Widgets**, and select the rectangular **Salah Times** widget.
 

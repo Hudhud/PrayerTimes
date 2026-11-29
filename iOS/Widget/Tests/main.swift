@@ -43,6 +43,30 @@ precondition(danish.entries(from: date(150))[0].asOfLabel == "Pr. 01.01.1970 09:
 let legacyJSON = json.replacingOccurrences(of: "\"timeZoneId\":\"Asia/Tokyo\",", with: "")
 let legacy = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(legacyJSON.utf8))
 precondition(legacy.entries(from: date(150))[0].asOfLabel == "As of 01/01/1970 00:02 UTC")
+
+// In Tokyo, midnight here is 15:00 UTC. Both the snapshot and Isha start are on the same UTC date.
+let overnightJSON = """
+{"city":"Tokyo","english":true,"timeZoneId":"Asia/Tokyo","expires":75000,
+ "moments":[{"at":53940,"next":{"name":"Isha","time":"00:05","starts":54300},"rows":[]},
+            {"at":54000,"next":{"name":"Isha","time":"00:05","starts":54300},"rows":[]},
+            {"at":54300,"rows":[]}]}
+"""
+let overnight = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(overnightJSON.utf8))
+let overnightEntries = overnight.entries(from: date(53940))
+precondition(overnightEntries[0].nextDayLabel == "Tomorrow")
+precondition(overnightEntries[1].nextPrayer?.name == "Isha" && overnightEntries[1].nextDayLabel == nil)
+precondition(overnightEntries[2].nextPrayer == nil && overnightEntries[2].nextDayLabel == nil)
+let legacyOvernightJSON = overnightJSON.replacingOccurrences(of: "\"timeZoneId\":\"Asia/Tokyo\",", with: "")
+let legacyOvernight = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(legacyOvernightJSON.utf8))
+precondition(legacyOvernight.entries(from: date(53940))[0].nextDayLabel == nil)
+
+let fajrJSON = """
+{"city":"Tokyo","english":false,"timeZoneId":"Asia/Tokyo","expires":75000,
+ "moments":[{"at":53940,"next":{"name":"Fajr","time":"05:00","starts":72000},"rows":[]}]}
+"""
+let fajr = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(fajrJSON.utf8))
+precondition(fajr.entries(from: date(53940))[0].nextDayLabel == "I morgen")
+precondition(fajr.entries(from: date(54000))[0].nextDayLabel == nil)
 print("Widget timeline checks passed")
 
 if let path = CommandLine.arguments.dropFirst().first {

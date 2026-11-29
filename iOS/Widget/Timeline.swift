@@ -47,6 +47,15 @@ struct PrayerEntry {
         }
         return next
     }
+
+    var nextDayLabel: String? {
+        guard let timeZone, let next = nextPrayer else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let due = Date(timeIntervalSince1970: next.starts)
+        guard !calendar.isDate(due, inSameDayAs: date) else { return nil }
+        return english ? "Tomorrow" : "I morgen"
+    }
 }
 
 struct WidgetSnapshot: Decodable {

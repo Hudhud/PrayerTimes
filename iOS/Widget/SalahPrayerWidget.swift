@@ -54,6 +54,8 @@ private struct PrayerFace: View {
         "\(entry.english ? "Now" : "Nu") · \(entry.moment?.current?.name ?? "—")"
     }
 
+    private var nextLabel: String { entry.english ? "Next" : "Næste" }
+
     private var showsCurrentBadge: Bool {
         guard let current = entry.moment?.current else { return false }
         return family == .systemSmall || !current.isInDailyList
@@ -77,7 +79,7 @@ private struct PrayerFace: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 if let next = entry.nextPrayer {
-                    Text(verbatim: "\(entry.english ? "Next" : "Næste") · \(next.name) \(next.time)")
+                    Text(verbatim: "\(entry.nextDayLabel ?? nextLabel) · \(next.name) \(next.time)")
                         .monospacedDigit()
                         .font(.subheadline.weight(.semibold))
                 } else {
@@ -116,7 +118,8 @@ private struct PrayerFace: View {
                     Text(entry.english ? "Next prayer" : "Næste bøn")
                         .font(.caption).foregroundStyle(secondary)
                 }
-                Text(verbatim: showsCurrentBadge ? "\(entry.english ? "Next" : "Næste") · \(next.name)" : next.name)
+                let prefix = entry.nextDayLabel ?? (showsCurrentBadge ? nextLabel : nil)
+                Text(verbatim: prefix.map { "\($0) · \(next.name)" } ?? next.name)
                     .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 Text(verbatim: next.time)
                     .font(.system(size: showsCurrentBadge ? 28 : 33, weight: .semibold, design: .rounded))
