@@ -36,6 +36,12 @@ CI publishes the locked Windows release once and keeps the revision-labelled pac
 
 Use the [mobile beta release guide](docs/mobile-beta-releases.md) to set up GitHub Actions for Google Play Internal testing and TestFlight.
 
+## Website analytics
+
+Google Analytics is off by default. Before enabling it, the property owner must turn off Enhanced Measurement on the web stream, disable automatic event detection on the Google tag, and review connected tags and destinations for any additional collection. In authorized staging, set `Analytics__MeasurementId` to the test stream ID and `Analytics__Enabled=true`. Exercise Danish and English timetable and search pages, internal navigation, the place picker, and consent withdrawal. Verify that the page details in measurement requests use broad categories, generic titles and at most a site origin as referrer. Check the query string, event parameters, and request headers for place slugs, postcodes, search terms, and full visitor URLs.
+
+After verification, set `Analytics__Enabled=true` in the hosting environment to load the tag for visitors who have allowed analytics. The local Playwright server enables this setting for the consent tests and those tests intercept third-party requests. If the verification fails or has to be repeated after a tag setting changes, turn off measurement with `Analytics__Enabled=false`.
+
 ## Evaluate local prayer-time calculations
 
 Astronomy Engine powers the shared calculation in `Calculation`. The Android app runs it on the device and the website runs it on the server. The calculator places Dhuhr after the solar disk clears the meridian. Both Asr conventions use apparent solar altitudes for the reference shadow at noon and the afternoon shadow. Fajr and Isha use configurable twilight angles. The Danish default is 18° and 17°. The shared calculation supplies a small set of country defaults, with 18° and 17° as the general fallback. If a solar event is absent on a bright night or polar day, its time is left blank and reminders are skipped for that event. Calculated times round up to the next whole minute when they include fractional minutes.

@@ -28,6 +28,7 @@ public sealed class HomeController(
     private const string AsrCookie = "salahtimes-asr";
     private const string AnglesCookie = "salahtimes-angles";
     public const string AnalyticsCookie = "salahtimes-statistics";
+    public const string AnalyticsRevocationCookie = "salahtimes-statistics-revoked";
     private static readonly string[] PrayerNames = ["Fajr", "Solopgang", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
     [HttpGet("/")]
@@ -366,8 +367,12 @@ public sealed class HomeController(
 
         Response.Cookies.Append(AnalyticsCookie, choice, PreferenceCookie());
 
+        // An open page can observe withdrawal without reading or updating the consent cookie.
+        var revocationOptions = PreferenceCookie();
+        revocationOptions.HttpOnly = false;
         if (choice == "no")
         {
+            Response.Cookies.Append(AnalyticsRevocationCookie, "1", revocationOptions);
             foreach (var key in Request.Cookies.Keys.Where(key => key == "_ga" || key.StartsWith("_ga_", StringComparison.Ordinal)))
             {
                 Response.Cookies.Delete(key, new CookieOptions { Path = "/" });
@@ -376,6 +381,10 @@ public sealed class HomeController(
                     Response.Cookies.Delete(key, new CookieOptions { Path = "/", Domain = "salahtimes.dk" });
                 }
             }
+        }
+        else
+        {
+            Response.Cookies.Delete(AnalyticsRevocationCookie, revocationOptions);
         }
 
         return Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Privacy));
