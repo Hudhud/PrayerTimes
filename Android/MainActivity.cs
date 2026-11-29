@@ -112,7 +112,6 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
     protected override void OnResume()
     {
         base.OnResume();
-        PrayerLocationReceiver.Sync(this);
         RefreshPrayerNotificationSettings();
         TryAutomaticLocation();
     }

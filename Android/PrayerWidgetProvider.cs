@@ -47,6 +47,14 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
         }
     }
 
+    public override void OnEnabled(Context? context)
+    {
+        if (context is not null)
+        {
+            PrayerLocationReceiver.Sync(context);
+        }
+    }
+
     public override void OnAppWidgetOptionsChanged(Context? context, AppWidgetManager? appWidgetManager,
         int appWidgetId, Bundle? newOptions)
     {
@@ -58,11 +66,20 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
 
     public override void OnDisabled(Context? context)
     {
-        if (context?.GetSystemService(Context.AlarmService) is AlarmManager alarms && RefreshIntent(context) is { } pending)
+        if (context is null)
+        {
+            return;
+        }
+
+        if (context.GetSystemService(Context.AlarmService) is AlarmManager alarms && RefreshIntent(context) is { } pending)
         {
             alarms.Cancel(pending);
         }
+        PrayerLocationReceiver.Sync(context);
     }
+
+    internal static bool HasWidgets(Context context) =>
+        AppWidgetManager.GetInstance(context) is { } manager && WidgetIds(context, manager).Length > 0;
 
     internal static void Refresh(Context context)
     {
@@ -72,9 +89,8 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
             return;
         }
 
-        using var provider = WidgetComponent(context);
-        var ids = manager.GetAppWidgetIds(provider);
-        if (ids is { Length: > 0 })
+        var ids = WidgetIds(context, manager);
+        if (ids.Length > 0)
         {
             RenderWidgets(context, manager, ids);
         }
@@ -94,6 +110,12 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
 
     private static ComponentName WidgetComponent(Context context) =>
         new(context, Java.Lang.Class.FromType(typeof(PrayerWidgetProvider)));
+
+    private static int[] WidgetIds(Context context, AppWidgetManager manager)
+    {
+        using var provider = WidgetComponent(context);
+        return manager.GetAppWidgetIds(provider) ?? [];
+    }
 
     private static void RenderWidgets(Context context, AppWidgetManager manager, int[] ids)
     {

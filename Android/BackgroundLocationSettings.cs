@@ -54,7 +54,8 @@ public sealed partial class MainActivity
         }
         else if (enabled)
         {
-            content.AddView(Label(T("Widgetten og påmindelserne følger dit sted, også når appen er lukket.", "The widget and reminders follow your location even when the app is closed."),
+            content.AddView(Label(T("Widgetten og aktive bønnebeskeder kan følge dit gemte sted, når Android sender en placeringsopdatering.",
+                "Your widget and active prayer notifications can follow your saved location when Android provides a location update."),
                 14, Muted), MatchWidth(top: 8));
         }
     }

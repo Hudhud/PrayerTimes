@@ -32,17 +32,29 @@ public sealed class PrayerLocationReceiver : BroadcastReceiver
             ? fix.Accuracy : float.PositiveInfinity;
 
     private static bool ShouldTrack(Context context, ISharedPreferences settings) =>
-        UsesAutomaticLocation(settings) && settings.GetBoolean(BackgroundLocationKey, false) && HasPermission(context);
+        UsesAutomaticLocation(settings) && settings.GetBoolean(BackgroundLocationKey, false) && HasPermission(context) &&
+        (!OperatingSystem.IsAndroidVersionAtLeast(28) ||
+         context.GetSystemService(Context.ActivityService) is not ActivityManager { IsBackgroundRestricted: true }) &&
+        (PrayerWidgetProvider.HasWidgets(context) || PrayerNotificationReceiver.HasDeliverableCategory(context, settings));
 
-    internal static void Sync(Context context)
+    internal static void Sync(Context context) =>
+        ApplyTracking(context, ShouldTrack(context, PrayerPreferences.Open(context)));
+
+    internal static void StopIfIneligible(Context context)
+    {
+        if (!ShouldTrack(context, PrayerPreferences.Open(context)))
+        {
+            ApplyTracking(context, enabled: false);
+        }
+    }
+
+    private static void ApplyTracking(Context context, bool enabled)
     {
         if (context.GetSystemService(Context.LocationService) is not LocationManager manager)
         {
             return;
         }
 
-        var settings = PrayerPreferences.Open(context);
-        var enabled = ShouldTrack(context, settings);
         using var receiver = new Intent(context, typeof(PrayerLocationReceiver)).SetAction(LocationAction);
         // LocationManager adds the fix to this explicit intent when it delivers an update.
         var flags = OperatingSystem.IsAndroidVersionAtLeast(31) ? PendingIntentFlags.Mutable : 0;
@@ -101,9 +113,15 @@ public sealed class PrayerLocationReceiver : BroadcastReceiver
             return;
         }
 
-        var settings = PrayerPreferences.Open(context);
-        if (intent.Action != LocationAction || !ShouldTrack(context, settings))
+        if (intent.Action != LocationAction)
         {
+            return;
+        }
+
+        var settings = PrayerPreferences.Open(context);
+        if (!ShouldTrack(context, settings))
+        {
+            ApplyTracking(context, enabled: false);
             return;
         }
 
