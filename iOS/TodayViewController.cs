@@ -8,12 +8,16 @@ namespace SalahTimes.iOS;
 internal sealed class TodayViewController(PrayerAppState state) : PrayerViewController(state)
 {
     private PrayerPanel hero = null!;
+    private UILabel dateLabel = null!;
     private UILabel countdown = null!;
+    private UILabel nextHeading = null!;
     private UILabel nextName = null!;
     private UILabel nextTime = null!;
+    private UILabel overnight = null!;
+    private UILabel unavailableTimes = null!;
     private UIStackView headline = null!;
     private UIStackView grid = null!;
-    private PrayerPanel[] tiles = [];
+    private PrayerTile[] tiles = [];
     private int gridColumns;
     private int spokenMinutes = -1;
     private DateTimeOffset refreshAt;
@@ -37,63 +41,47 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
 
     protected override void Render()
     {
-        var now = State.Now;
-        var date = DateOnly.FromDateTime(now.Date);
-        var (current, upcoming, refresh) = State.Schedule.Status(now, State.Hanafi);
-        next = upcoming;
-        refreshAt = refresh;
-
         Content.Spacing = 18;
-        Content.AddArrangedSubview(PlaceHeader(DateText(date), prominent: true));
-        AddNextPrayer(now);
+        var place = PlaceHeader(prominent: true);
+        dateLabel = MutedLabel("", UIFontTextStyle.Subheadline);
+        place.AddArrangedSubview(dateLabel);
+        Content.AddArrangedSubview(place);
+        AddNextPrayer();
 
-        var day = State.Schedule.Day(date);
-        var events = DailyEvents(day);
         var schedule = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 10 };
         var title = DisplayLabel(T("Dagens tider", "Today’s times"), 22, UIFontWeight.Bold, PrayerTheme.Text);
         title.AccessibilityTraits |= UIAccessibilityTrait.Header;
         schedule.AddArrangedSubview(title);
-        if (current is not null && !events.Contains(current))
-        {
-            var overnight = Label(T($"Nu · {current.Name}", $"Now · {current.Name}"), UIFontTextStyle.Headline);
-            overnight.TextColor = PrayerTheme.CurrentAccent;
-            schedule.AddArrangedSubview(overnight);
-        }
+        overnight = Label("", UIFontTextStyle.Headline);
+        overnight.TextColor = PrayerTheme.CurrentAccent;
+        schedule.AddArrangedSubview(overnight);
         grid = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 8 };
-        tiles = events.Select((prayer, index) => PrayerTile(prayer, day.Date, prayer == current,
-            prayer == next, sunrise: index == 1)).ToArray();
-        gridColumns = 0;
-        ArrangeGrid(3);
         schedule.AddArrangedSubview(grid);
-        if (day.HasUnavailableTimes)
-        {
-            schedule.AddArrangedSubview(UnavailableTimesNote());
-        }
+        unavailableTimes = UnavailableTimesNote();
+        schedule.AddArrangedSubview(unavailableTimes);
         Content.AddArrangedSubview(schedule);
         Content.AddArrangedSubview(MutedLabel($"{LocationTimeLabel} · Asr {(State.Hanafi ? "Hanafi" : "Standard")}"));
+
+        tiles = [];
+        gridColumns = 0;
+        UpdateSchedule(State.Now);
     }
 
-    private void AddNextPrayer(DateTimeOffset now)
+    private void AddNextPrayer()
     {
-        var heading = T("Næste bøn", "Next prayer");
-        if (next?.StartsAt?.Date > now.Date)
-        {
-            heading += T(" · I morgen", " · Tomorrow");
-        }
-        var label = Label(heading, UIFontTextStyle.Headline);
-        label.TextColor = PrayerTheme.Accent;
+        nextHeading = Label("", UIFontTextStyle.Headline);
+        nextHeading.TextColor = PrayerTheme.Accent;
         hero = new PrayerPanel(PrayerTheme.CurrentSurface, PrayerTheme.AccentOutline, 22, 20, nextPrayer: true)
         {
-            Spacing = 8, IsAccessibilityElement = true, AccessibilityTraits = UIAccessibilityTrait.StaticText
+            Spacing = 8, IsAccessibilityElement = true,
+            AccessibilityTraits = UIAccessibilityTrait.Header | UIAccessibilityTrait.StaticText
         };
-        hero.AddArrangedSubview(label);
-        nextName = DisplayLabel(next?.Name ?? T("Tidspunktet er ikke tilgængeligt", "Time unavailable"),
-            next is null ? 22 : 32, UIFontWeight.Bold, PrayerTheme.Text);
-        nextTime = DisplayLabel(next?.Time ?? "", 44, UIFontWeight.Bold, PrayerTheme.Accent, digits: true);
+        hero.AddArrangedSubview(nextHeading);
+        nextName = DisplayLabel("", 32, UIFontWeight.Bold, PrayerTheme.Text);
+        nextTime = DisplayLabel("", 44, UIFontWeight.Bold, PrayerTheme.Accent, digits: true);
         nextTime.Lines = 1;
         nextTime.AdjustsFontSizeToFitWidth = true;
         nextTime.MinimumScaleFactor = 0.5f;
-        nextTime.Hidden = next?.Time is null;
         nextTime.SetContentHuggingPriority((float)UILayoutPriority.DefaultHigh, UILayoutConstraintAxis.Horizontal);
         headline = new UIStackView([nextName, nextTime])
         {
@@ -102,30 +90,81 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         hero.AddArrangedSubview(headline);
         countdown = DisplayLabel("", 16, UIFontWeight.Regular, PrayerTheme.Text, digits: true);
         hero.AddArrangedSubview(countdown);
-        hero.AccessibilityLabel = string.Join(", ", new[] { heading, nextName.Text, next?.Time }.Where(s => !string.IsNullOrEmpty(s)));
-        spokenMinutes = -1;
-        UpdateCountdown(now);
         Content.AddArrangedSubview(hero);
     }
 
-    private PrayerPanel PrayerTile(PrayerEvent prayer, DateTime date, bool current, bool upcoming, bool sunrise)
+    private void UpdateSchedule(DateTimeOffset now)
     {
-        var tint = current ? PrayerTheme.CurrentAccent : upcoming ? PrayerTheme.Accent : PrayerTheme.Muted;
-        var tile = new PrayerPanel(current ? PrayerTheme.CurrentSurface : upcoming ? PrayerTheme.AccentSurface : PrayerTheme.Surface,
-            current ? PrayerTheme.CurrentOutline : upcoming ? PrayerTheme.AccentOutline : PrayerTheme.Outline, 14, 10)
+        // Keep the hero and tiles in place so VoiceOver focus survives prayer and date boundaries.
+        var (current, upcoming, refresh) = State.Schedule.Status(now, State.Hanafi);
+        next = upcoming;
+        refreshAt = refresh;
+        var date = DateOnly.FromDateTime(now.Date);
+        dateLabel.Text = DateText(date);
+        var heading = T("Næste bøn", "Next prayer");
+        var tomorrow = next?.StartsAt?.Date > now.Date ? T("I morgen", "Tomorrow") : null;
+        nextHeading.Text = tomorrow is null ? heading : $"{heading} · {tomorrow}";
+        nextName.Font = UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(next is null ? 22 : 32, UIFontWeight.Bold)!);
+        nextName.Text = next?.Name ?? T("Tidspunktet er ikke tilgængeligt", "Time unavailable");
+        nextTime.Text = next?.Time ?? "";
+        nextTime.Hidden = next?.Time is null;
+        hero.AccessibilityLabel = string.Join(", ", new[] { heading, nextName.Text, next?.Time, tomorrow }.OfType<string>());
+        spokenMinutes = -1;
+        UpdateCountdown(now);
+
+        var day = State.Schedule.Day(date);
+        var events = DailyEvents(day);
+        if (tiles.Length == 0)
+        {
+            tiles = events.Select((_, index) => CreateTile(sunrise: index == 1)).ToArray();
+            ArrangeGrid(3);
+        }
+        var nowLabel = T("Nu", "Now");
+        overnight.Hidden = current is null || events.Contains(current);
+        if (current is not null && !overnight.Hidden)
+        {
+            overnight.Text = $"{nowLabel} · {current.Name}";
+            overnight.AccessibilityLabel = string.Join(", ", nowLabel, current.Name, current.Time,
+                T("Fra gårsdagens tider", "From yesterday’s timetable"));
+        }
+        for (var index = 0; index < tiles.Length; index++)
+        {
+            var prayer = events[index];
+            UpdateTile(tiles[index], prayer, day.Date, prayer == current, prayer == next);
+        }
+        unavailableTimes.Hidden = !day.HasUnavailableTimes;
+    }
+
+    private PrayerTile CreateTile(bool sunrise)
+    {
+        var tile = new PrayerPanel(PrayerTheme.Surface, PrayerTheme.Outline, 14, 10)
         {
             Spacing = 3, IsAccessibilityElement = true, AccessibilityTraits = UIAccessibilityTrait.StaticText
         };
         tile.HeightAnchor.ConstraintGreaterThanOrEqualTo(86).Active = true;
-        var name = Label(prayer.Name, UIFontTextStyle.Subheadline);
-        name.TextColor = tint;
+        var name = Label("", UIFontTextStyle.Subheadline);
         tile.AddArrangedSubview(name);
-        tile.AddArrangedSubview(DisplayLabel(prayer.Time ?? "—", 23, UIFontWeight.Semibold,
-            sunrise ? PrayerTheme.Muted : PrayerTheme.Text, digits: true));
+        var time = DisplayLabel("", 23, UIFontWeight.Semibold, sunrise ? PrayerTheme.Muted : PrayerTheme.Text, digits: true);
+        tile.AddArrangedSubview(time);
+        var note = Label("", UIFontTextStyle.Caption1);
+        tile.AddArrangedSubview(note);
+        tile.AddArrangedSubview(new UIView());
+        return new PrayerTile(tile, name, time, note);
+    }
+
+    private void UpdateTile(PrayerTile tile, PrayerEvent prayer, DateTime date, bool current, bool upcoming)
+    {
+        var tint = current ? PrayerTheme.CurrentAccent : upcoming ? PrayerTheme.Accent : PrayerTheme.Muted;
+        tile.Panel.UpdateAppearance(current ? PrayerTheme.CurrentSurface : upcoming ? PrayerTheme.AccentSurface : PrayerTheme.Surface,
+            current ? PrayerTheme.CurrentOutline : upcoming ? PrayerTheme.AccentOutline : PrayerTheme.Outline);
+        tile.Name.Text = prayer.Name;
+        tile.Name.TextColor = tint;
+        tile.Time.Text = prayer.Time ?? "—";
+        var status = current ? T("Nu", "Now") : upcoming ? T("Næste", "Next") : null;
         var annotations = new List<string>();
-        if (current || upcoming)
+        if (status is not null)
         {
-            annotations.Add(current ? T("Nu", "Now") : T("Næste", "Next"));
+            annotations.Add(status);
         }
         if (prayer.Time is null)
         {
@@ -135,21 +174,10 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         {
             annotations.Add(T("Næste døgn", "Next day"));
         }
-        if (annotations.Count > 0)
-        {
-            var note = Label(string.Join(" · ", annotations), UIFontTextStyle.Caption1);
-            note.TextColor = tint;
-            tile.AddArrangedSubview(note);
-        }
-        tile.AddArrangedSubview(new UIView());
-        var spoken = new List<string> { prayer.Name };
-        if (prayer.Time is { } time)
-        {
-            spoken.Add(time);
-        }
-        spoken.AddRange(annotations);
-        tile.AccessibilityLabel = string.Join(", ", spoken);
-        return tile;
+        tile.Note.Hidden = annotations.Count == 0;
+        tile.Note.Text = string.Join(" · ", annotations);
+        tile.Note.TextColor = tint;
+        tile.Panel.AccessibilityLabel = PrayerAccessibilityLabel(prayer, date, status);
     }
 
     private static UILabel DisplayLabel(string text, int points, UIFontWeight weight, UIColor color, bool digits = false)
@@ -190,10 +218,14 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         {
             return;
         }
+        foreach (var row in grid.ArrangedSubviews.OfType<UIStackView>())
+        {
+            Clear(row);
+        }
         Clear(grid);
         foreach (var row in tiles.Chunk(columns))
         {
-            grid.AddArrangedSubview(new UIStackView(row)
+            grid.AddArrangedSubview(new UIStackView(row.Select(tile => tile.Panel).ToArray())
             {
                 Axis = UILayoutConstraintAxis.Horizontal, Distribution = UIStackViewDistribution.FillEqually, Spacing = 8
             });
@@ -206,7 +238,7 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         var now = State.Now;
         if (now >= refreshAt)
         {
-            Refresh();
+            UpdateSchedule(now);
         }
         else
         {
@@ -216,9 +248,10 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
 
     private void UpdateCountdown(DateTimeOffset now)
     {
+        countdown.Hidden = next?.StartsAt is null;
         if (next?.StartsAt is not { } start)
         {
-            countdown.Hidden = true;
+            hero.AccessibilityValue = null;
             return;
         }
         var left = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling((start - now).TotalSeconds)));
@@ -235,4 +268,6 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
             spokenMinutes = minutes;
         }
     }
+
+    private sealed record PrayerTile(PrayerPanel Panel, UILabel Name, UILabel Time, UILabel Note);
 }
