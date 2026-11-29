@@ -4,7 +4,7 @@ const baseURL = process.env.TEST_BASE_URL ?? 'http://127.0.0.1:5218';
 
 export default defineConfig({
     testDir: '.',
-    testMatch: 'timetable.spec.mjs',
+    testMatch: ['timetable.spec.mjs', 'place-catalog.spec.mjs'],
     use: { baseURL },
     projects: [
         {

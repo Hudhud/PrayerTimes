@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate place snapshots
+        run: python3 -B -m unittest discover -s Tools/PlaceData
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
