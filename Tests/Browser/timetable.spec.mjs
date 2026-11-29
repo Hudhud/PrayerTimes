@@ -247,7 +247,9 @@ test('polar-night timetable dashes explain the missing sunrise and sunset in bot
                 ? date.locator('.prayer-list > div').filter({ has: page.getByText(prayer, { exact: true }) }).locator('dd')
                 : date.locator('td').nth(column);
             await expect(value).toContainText('- -');
-            await expect(value).toContainText(reason);
+            const explanation = value.getByText(reason, { exact: !isMobile });
+            await expect(explanation).toBeVisible();
+            await expect(explanation).not.toHaveClass(/visually-hidden/);
             await expect(value).not.toContainText(/\b\d{2}:\d{2}\b/);
         }
         const method = await page.locator('.calendar-note a').getAttribute('href');

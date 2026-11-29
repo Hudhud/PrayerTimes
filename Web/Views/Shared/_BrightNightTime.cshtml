@@ -1,4 +1,12 @@
 @model (bool IsTwilight, string? MissingBoundary)
-<span aria-hidden="true">- -</span><span class="visually-hidden">@(Model.MissingBoundary ?? (Model.IsTwilight
-    ? T("På lyse nætter når solen ikke den valgte vinkel.", "On bright nights the sun does not reach the selected angle.")
-    : T("Tidspunktet kan ikke beregnes.", "The time cannot be calculated.")))</span>
+<span aria-hidden="true">- -</span>
+@if (Model.MissingBoundary is { } reason)
+{
+    <small>@reason</small>
+}
+else
+{
+    <span class="visually-hidden">@(Model.IsTwilight
+        ? T("På lyse nætter når solen ikke den valgte vinkel.", "On bright nights the sun does not reach the selected angle.")
+        : T("Tidspunktet kan ikke beregnes.", "The time cannot be calculated."))</span>
+}
