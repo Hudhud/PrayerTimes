@@ -650,7 +650,7 @@ test('a 503 keeps today’s times and retry only accepts the selected Asr method
     });
 
     await page.goto('/koebenhavn');
-    const times = page.locator('.today .prayer-list time');
+    const times = page.locator('.today .prayer-list dd:not(.ongoing-reading) time');
     const originalTimes = await times.allTextContents();
     expect(originalTimes.length).toBeGreaterThan(0);
     const retry = page.getByRole('link', { name: 'Prøv igen', exact: true });
