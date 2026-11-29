@@ -52,16 +52,191 @@ jobs:
             fi
           fi
 
-  android:
+  android_build:
     needs: validate
     if: inputs.platform == 'android' || inputs.platform == 'both'
-    uses: ./.github/workflows/upload-android-beta.yml
+    uses: ./.github/workflows/android.yml
     with:
       build_number: ${{ inputs.android_build_number }}
 
+  android_publish:
+    name: Publish to Google Play internal testing
+    needs: android_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: android-beta
+    permissions:
+      contents: read
+    concurrency:
+      group: salah-times-google-play-internal-upload
+      cancel-in-progress: false
+    env:
+      BUNDLE_FROZEN: 'true'
+      BUNDLE_GEMFILE: ${{ github.workspace }}/.github/fastlane/Gemfile
+    steps:
+      - name: Check android-beta environment secrets
+        env:
+          MISSING_SECRETS: >-
+            ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 == '' && 'ANDROID_UPLOAD_KEYSTORE_BASE64' || '' }}
+            ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD == '' && 'ANDROID_UPLOAD_KEYSTORE_PASSWORD' || '' }}
+            ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD == '' && 'ANDROID_UPLOAD_KEY_PASSWORD' || '' }}
+            ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON == '' && 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON' || '' }}
+        shell: bash
+        run: |
+          if [[ "$MISSING_SECRETS" =~ [^[:space:]] ]]; then
+            printf '%s\n' "::error::Missing environment secrets in android-beta: $MISSING_SECRETS"
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/fastlane
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: salah-times-android-unsigned
+          path: ${{ runner.temp }}/android-unsigned
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: '3.3.13'
+          bundler: 'none'
+      - name: Install locked Fastlane dependencies
+        shell: bash
+        env:
+          BUNDLE_PATH: ${{ runner.temp }}/android-bundle
+          BUNDLE_USER_HOME: ${{ runner.temp }}/android-bundler-home
+          GEM_HOME: ${{ runner.temp }}/android-fastlane
+        run: |
+          bundler_gem="$RUNNER_TEMP/bundler-2.6.9.gem"
+          curl --fail --silent --show-error --location --retry 2 \
+            --output "$bundler_gem" 'https://rubygems.org/downloads/bundler-2.6.9.gem'
+          printf '%s  %s\n' a25675ffbd055ae1186766cc1e120b4cf62588e88abb59b99c57e22b1c55c9eb "$bundler_gem" | sha256sum --check
+          gem install --no-document "$bundler_gem"
+          "$GEM_HOME/bin/bundle" _2.6.9_ install --jobs 4 --retry 2
+      - name: Sign and verify the release bundle
+        shell: bash
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ vars.ANDROID_UPLOAD_KEY_ALIAS || 'upload' }}
+        run: |
+          : "${ANDROID_UPLOAD_KEYSTORE_BASE64:?Missing ANDROID_UPLOAD_KEYSTORE_BASE64}"
+          : "${ANDROID_UPLOAD_KEYSTORE_PASSWORD:?Missing ANDROID_UPLOAD_KEYSTORE_PASSWORD}"
+          : "${ANDROID_UPLOAD_KEY_PASSWORD:?Missing ANDROID_UPLOAD_KEY_PASSWORD}"
+          umask 077
+          key_dir=$(mktemp -d "$RUNNER_TEMP/android-upload-key.XXXXXX")
+          trap 'rm -rf -- "$key_dir"' EXIT
+          keystore="$key_dir/upload.keystore"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset ANDROID_UPLOAD_KEYSTORE_BASE64
+          unsigned_bundle="$RUNNER_TEMP/android-unsigned/dk.salahtimes.android.aab"
+          signed_bundle="$RUNNER_TEMP/salah-times-android-signed.aab"
+          jarsigner -keystore "$keystore" \
+            -storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD \
+            -signedjar "$signed_bundle" "$unsigned_bundle" "$ANDROID_UPLOAD_KEY_ALIAS"
+          jarsigner -verify -strict -keystore "$keystore" \
+            -storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD "$signed_bundle" "$ANDROID_UPLOAD_KEY_ALIAS"
+      - name: Upload the signed bundle to the internal track
+        shell: bash
+        env:
+          BUNDLE_PATH: ${{ runner.temp }}/android-bundle
+          BUNDLE_USER_HOME: ${{ runner.temp }}/android-bundler-home
+          GEM_HOME: ${{ runner.temp }}/android-fastlane
+          FASTLANE_SKIP_UPDATE_CHECK: 'true'
+          FASTLANE_OPT_OUT_USAGE: 'true'
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          : "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:?Missing GOOGLE_PLAY_SERVICE_ACCOUNT_JSON}"
+          umask 077
+          credential_dir=$(mktemp -d "$RUNNER_TEMP/android-play.XXXXXX")
+          trap 'rm -rf -- "$credential_dir"' EXIT
+          credentials="$credential_dir/service-account.json"
+          printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$credentials"
+          unset GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+          if ! jq -e '.type == "service_account"' "$credentials" >/dev/null 2>&1; then
+            echo 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON must contain a Google service account JSON key.' >&2
+            exit 1
+          fi
+          cd "$credential_dir"
+          "$GEM_HOME/bin/bundle" _2.6.9_ exec fastlane supply \
+            --json_key "$credentials" \
+            --package_name dk.salahtimes.android \
+            --aab "$RUNNER_TEMP/salah-times-android-signed.aab" \
+            --track internal --release_status completed --skip_upload_apk true \
+            --skip_upload_metadata true --skip_upload_images true \
+            --skip_upload_screenshots true --skip_upload_changelogs true
+
   ios:
+    name: Upload iOS beta to TestFlight
     needs: validate
     if: inputs.platform == 'ios' || inputs.platform == 'both'
-    uses: ./.github/workflows/upload-ios-beta.yml
-    with:
-      build_number: ${{ inputs.ios_build_number }}
+    runs-on: macos-26
+    environment:
+      name: ios-beta
+    timeout-minutes: 45
+    concurrency:
+      group: salah-times-testflight-upload
+      cancel-in-progress: false
+    steps:
+      - name: Check ios-beta environment secrets
+        env:
+          MISSING_SECRETS: >-
+            ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 == '' && 'IOS_DISTRIBUTION_P12_BASE64' || '' }}
+            ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD == '' && 'IOS_DISTRIBUTION_P12_PASSWORD' || '' }}
+            ${{ secrets.IOS_APP_PROFILE_BASE64 == '' && 'IOS_APP_PROFILE_BASE64' || '' }}
+            ${{ secrets.IOS_WIDGET_PROFILE_BASE64 == '' && 'IOS_WIDGET_PROFILE_BASE64' || '' }}
+            ${{ secrets.ASC_KEY_ID == '' && 'ASC_KEY_ID' || '' }}
+            ${{ secrets.ASC_ISSUER_ID == '' && 'ASC_ISSUER_ID' || '' }}
+            ${{ secrets.ASC_PRIVATE_KEY_BASE64 == '' && 'ASC_PRIVATE_KEY_BASE64' || '' }}
+        shell: bash
+        run: |
+          if [[ "$MISSING_SECRETS" =~ [^[:space:]] ]]; then
+            printf '%s\n' "::error::Missing environment secrets in ios-beta: $MISSING_SECRETS"
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - name: Select Xcode and install iOS workload
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          dotnet workload install ios --version 10.0.401
+      - name: Sign the device IPA and verify the app and widget
+        env:
+          BUILD_NUMBER: ${{ inputs.ios_build_number }}
+          IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          IOS_APP_PROFILE_BASE64: ${{ secrets.IOS_APP_PROFILE_BASE64 }}
+          IOS_WIDGET_PROFILE_BASE64: ${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}
+        run: python3 .github/scripts/prepare-ios-beta.py
+      - name: Upload the verified IPA to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ASC_PRIVATE_KEY_BASE64:?Set ASC_PRIVATE_KEY_BASE64 in ios-beta.}"
+          : "${ASC_ISSUER_ID:?Set ASC_ISSUER_ID in ios-beta.}"
+          if [[ ! "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo '::error::Set a valid ASC_KEY_ID in ios-beta.'
+            exit 1
+          fi
+          API_PRIVATE_KEYS_DIR=$(mktemp -d "$RUNNER_TEMP/asc.XXXXXXXX")
+          export API_PRIVATE_KEYS_DIR
+          trap 'rm -rf "$API_PRIVATE_KEYS_DIR"' EXIT
+          printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 -D > "$API_PRIVATE_KEYS_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          unset ASC_PRIVATE_KEY_BASE64
+          xcrun altool --upload-app -f "$RUNNER_TEMP/SalahTimes.ipa" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
