@@ -32,7 +32,7 @@ npm test
 
 The deployment publishes a self-contained Windows x86 build for the ASP.NET Core IIS hosting module. The website uses the shipped place index and caches timetables by coordinates, time zone, date, and Fajr and Isha angles. Logs go outside `wwwroot` and stay out of Git and the publish bundle.
 
-After deployment, CI opens the public site and verifies the prayer times, postcode picker and calculation method. To roll back one release, revert its squash commit through a pull request so verification and deployment run again. A revert leaves the public place URLs and preference cookies usable by the earlier local release.
+CI publishes the locked Windows release once and keeps the revision-labelled package with the workflow run. The production job deploys that package, then CI checks the public prayer times, postcode picker and calculation method. See [Web release recovery](docs/web-release-recovery.md) for failed deployments and restoring a known-good package.
 
 Use the [mobile beta release guide](docs/mobile-beta-releases.md) to set up GitHub Actions for Google Play Internal testing and TestFlight.
 

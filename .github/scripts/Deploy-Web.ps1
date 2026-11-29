@@ -1,11 +1,30 @@
+[CmdletBinding(DefaultParameterSetName = 'Production')]
 param(
     [string] $PublishPath = './publish',
-    [switch] $CheckOnly
+    [switch] $CheckOnly,
+    [Parameter(Mandatory, ParameterSetName = 'Staging')]
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9.-]*$')]
+    [string] $StagingSite,
+    [Parameter(Mandatory, ParameterSetName = 'Staging')]
+    [uri] $StagingEndpoint
 )
 
 $ErrorActionPreference = 'Stop'
 $site = 'salahtimes.dk'
-$endpoint = "https://nt38.unoeuro.com:8172/MsDeploy.axd?site=$site"
+$endpointBase = 'https://nt38.unoeuro.com:8172/MsDeploy.axd'
+if ($PSCmdlet.ParameterSetName -eq 'Staging') {
+    if ($StagingSite -eq $site) {
+        throw 'A staging deployment requires a separate site.'
+    }
+    if (!$StagingEndpoint.IsAbsoluteUri -or $StagingEndpoint.Scheme -ne 'https' -or
+        $StagingEndpoint.AbsolutePath -ne '/MsDeploy.axd' -or
+        $StagingEndpoint.UserInfo -or $StagingEndpoint.Query -or $StagingEndpoint.Fragment) {
+        throw 'Use the staging provider HTTPS MsDeploy.axd endpoint without credentials, query or fragment.'
+    }
+    $site = $StagingSite
+    $endpointBase = $StagingEndpoint.AbsoluteUri
+}
+$endpoint = "${endpointBase}?site=$site"
 $msdeploy = Join-Path ${env:ProgramFiles(x86)} 'IIS/Microsoft Web Deploy V3/msdeploy.exe'
 
 if (-not (Test-Path -LiteralPath $msdeploy -PathType Leaf)) {
