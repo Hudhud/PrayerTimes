@@ -25,3 +25,17 @@ precondition(boundary.first?.moment?.next == nil && boundary.count == 2)
 let backwards = snapshot.entries(from: date(50))
 precondition(backwards[0].moment == nil && backwards[1].date == date(100))
 print("Widget timeline checks passed")
+
+if let path = CommandLine.arguments.dropFirst().first {
+    let data = try Data(contentsOf: URL(fileURLWithPath: path))
+    let real = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
+    precondition(!real.city.isEmpty && !real.moments.isEmpty)
+    precondition(zip(real.moments, real.moments.dropFirst()).allSatisfy { $0.at < $1.at })
+    precondition(real.moments.allSatisfy { moment in
+        moment.rows.map(\.name) == ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]
+            && (moment.next.map { moment.at < $0.starts } ?? true)
+    })
+    let current = real.entries(from: Date())
+    precondition(current[0].moment != nil && current.last?.moment == nil)
+    print("Decoded the shared snapshot for \(real.city) with \(real.moments.count) transitions")
+}
