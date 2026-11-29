@@ -256,8 +256,10 @@ public sealed partial class MainActivity
         PrayerNotificationReceiver.Reschedule(this);
         PrayerWidgetProvider.Refresh(this);
         HideKeyboard();
-        var target = screen == Screen.Places ? returnScreen : screen;
-        Show(target, jumpToSelected: target == Screen.Calendar);
+        var returningFromPlaces = screen == Screen.Places;
+        var target = returningFromPlaces ? returnScreen : screen;
+        var position = returningFromPlaces ? returnScrollPosition : scroll.ScrollY;
+        Show(target, scrollPosition: target == Screen.Calendar ? position : null);
     }
 
     private void RenderMethod()

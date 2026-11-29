@@ -24,7 +24,15 @@ internal sealed class SalahTabs : UITabBarController
         navigationAppearance.ConfigureWithOpaqueBackground();
         navigationAppearance.BackgroundColor = PrayerTheme.Background;
         navigationAppearance.ShadowColor = UIColor.Clear;
-        screens = [new TodayViewController(state), new CalendarViewController(state), new SettingsViewController(state, reminders)];
+        var calendar = new CalendarViewController(state);
+        var today = new TodayViewController(state, () =>
+        {
+            calendar.SelectTodayOnAppearance();
+            var navigation = calendar.NavigationController!;
+            navigation.PopToRootViewController(animated: false);
+            SelectedViewController = navigation;
+        });
+        screens = [today, calendar, new SettingsViewController(state, reminders)];
         tabs = screens.Select(screen => new UINavigationController(screen)).ToArray();
         var icons = new[] { "sun.max", "calendar", "gearshape" };
         for (var index = 0; index < tabs.Length; index++)

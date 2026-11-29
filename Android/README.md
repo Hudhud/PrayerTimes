@@ -1,6 +1,6 @@
 # Salah Times til Android
 
-Android-appen viser dagens bønnetider, en live nedtælling og en månedskalender, hvor dagene kan foldes ud. Appen bruger telefonens placering til at vælge en nærliggende by. Ved en omtrentlig placering kan du bekræfte den foreslåede by. Du kan også søge efter en by eller et dansk postnummer under **Skift sted**. Appen beholder et manuelt valgt sted, indtil du vælger **Brug min placering** og appen finder et sted. Under **Indstillinger** kan du vælge dansk eller engelsk, vælge standard- eller Hanafi-metoden og ændre vinklerne for Fajr og Isha. Tryk på kalendermåneden for at vælge en bestemt dato.
+Android-appen viser dagens bønnetider, en live nedtælling og en månedskalender. Vælg en dag for at se dens bønnetider under kalenderen. Appen bruger telefonens placering til at vælge en nærliggende by. Ved en omtrentlig placering kan du bekræfte den foreslåede by. Du kan også søge efter en by eller et dansk postnummer under **Skift sted**. Appen beholder et manuelt valgt sted, indtil du vælger **Brug min placering** og appen finder et sted. Under **Indstillinger** kan du vælge dansk eller engelsk, vælge standard- eller Hanafi-metoden og ændre vinklerne for Fajr og Isha. Tryk på kalendermåneden for at vælge en bestemt dato.
 
 Appen bruger de samme bønneberegninger og de samme stedlister som salahtimes.dk. Tiderne beregnes på telefonen og vises i det valgte steds lokale tid. Appen gemmer senest valgte steder og dine indstillinger lokalt. Steddata er baseret på GeoNames og deles under CC BY 4.0.
 

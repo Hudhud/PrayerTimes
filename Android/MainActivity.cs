@@ -46,8 +46,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
     private int returnScrollPosition;
     private bool solarEventHelp;
     private DateOnly displayedToday;
-    private DateOnly month;
-    private DateOnly? selectedDate;
+    private DateOnly selectedDate;
 
     private LinearLayout root = null!;
     private LinearLayout content = null!;
@@ -65,7 +64,6 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         hanafi = preferences.GetBoolean(PrayerPreferences.HanafiKey, false);
         schedule = new LocalPrayerSchedule(place, PrayerPreferences.Angles(preferences));
         var today = DateOnly.FromDateTime(clock.NowIn(place.TimeZoneId).Date);
-        month = MonthOf(today);
         selectedDate = today;
         if (savedInstanceState is not null)
         {
@@ -74,11 +72,12 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
             returnScrollPosition = savedInstanceState.GetInt("return-scroll");
             solarEventHelp = savedInstanceState.GetBoolean("solar-event-help");
             if (DateOnly.TryParseExact(savedInstanceState.GetString("month"), "yyyy-MM-dd",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out var savedMonth))
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var savedMonth) &&
+                savedMonth >= FirstCalendarMonth && savedMonth <= LastCalendarMonth)
             {
-                month = savedMonth;
                 selectedDate = DateOnly.TryParseExact(savedInstanceState.GetString("day"), "yyyy-MM-dd",
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var savedDay) ? savedDay : null;
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var savedDay) && MonthOf(savedDay) == savedMonth
+                    ? savedDay : DefaultCalendarDate(savedMonth, today);
             }
         }
 
@@ -91,7 +90,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         }
         Window?.SetSoftInputMode(SoftInput.AdjustResize);
         SetContentView(root);
-        Show(screen, jumpToSelected: screen == Screen.Calendar, scrollPosition: savedInstanceState?.GetInt("scroll-position"));
+        Show(screen, scrollPosition: savedInstanceState?.GetInt("scroll-position"));
         if (placeSearch is { } input && savedInstanceState?.GetString("place-query") is { Length: > 0 } query)
         {
             // TextChanged rebuilds the results before the saved scroll position is applied after layout.
@@ -133,8 +132,8 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         outState.PutBoolean("solar-event-help", solarEventHelp);
         outState.PutInt("scroll-position", scroll.ScrollY);
         outState.PutString("place-query", placeSearch?.Text);
-        outState.PutString("month", month.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        outState.PutString("day", selectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        outState.PutString("month", MonthOf(selectedDate).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        outState.PutString("day", selectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         base.OnSaveInstanceState(outState);
     }
 
@@ -159,16 +158,17 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         }
     }
 
-    private void Show(Screen target, bool jumpToSelected = false, int? scrollPosition = null)
+    private void Show(Screen target, bool focusCalendarDate = false, int? scrollPosition = null)
     {
         screen = target;
         locationPanel = null;
         placeSearch = null;
         root.RemoveAllViews();
-        root.AddView(screen == Screen.Calendar && HasSelectedPlace ? BuildCalendarHeader() : BuildHeader(), MatchWidth());
+        root.AddView(BuildHeader(), MatchWidth());
         scroll = new ScrollView(this) { FillViewport = true };
         content = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        content.SetPadding(Dp(20), Dp(8), Dp(20), Dp(24));
+        var sideInset = Dp(screen == Screen.Calendar && HasSelectedPlace ? 8 : 20);
+        content.SetPadding(sideInset, Dp(8), sideInset, Dp(24));
         scroll.AddView(content, new ScrollView.LayoutParams(-1, -2));
         root.AddView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         displayedToday = DateOnly.FromDateTime(clock.NowIn(place.TimeZoneId).Date);
@@ -176,7 +176,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         switch (screen)
         {
             case Screen.Today: RenderToday(); break;
-            case Screen.Calendar: RenderCalendar(jumpToSelected && !scrollPosition.HasValue); break;
+            case Screen.Calendar: RenderCalendar(focusCalendarDate); break;
             case Screen.Settings: RenderSettings(); break;
             case Screen.Places: RenderPlaces(); break;
             case Screen.Method: RenderMethod(); break;
@@ -228,7 +228,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         var icon = new ImageView(this) { ImportantForAccessibility = ImportantForAccessibility.No };
         icon.SetImageResource(Resource.Drawable.app_icon);
         row.AddView(icon, new LinearLayout.LayoutParams(Dp(32), Dp(32)) { RightMargin = Dp(9) });
-        var brand = Label("Salah Times", 16, Text, bold: true);
+        var brand = Label(screen == Screen.Calendar ? T("Kalender", "Calendar") : "Salah Times", 16, Text, bold: true);
         row.AddView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         if (screen != Screen.Settings)
         {
@@ -271,7 +271,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         label.ImportantForAccessibility = ImportantForAccessibility.No;
         label.Gravity = GravityFlags.Center;
         tab.AddView(label, MatchWidth(top: 3));
-        tab.Click += (_, _) => { if (screen != target) Show(target, jumpToSelected: target == Screen.Calendar); };
+        tab.Click += (_, _) => { if (screen != target) Show(target); };
         return tab;
     }
 
@@ -286,9 +286,8 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         var today = DateOnly.FromDateTime(now.Date);
         if (today != displayedToday && screen is Screen.Today or Screen.Calendar)
         {
-            if (month == MonthOf(displayedToday) && selectedDate == displayedToday)
+            if (selectedDate == displayedToday)
             {
-                month = MonthOf(today);
                 selectedDate = today;
             }
             Show(screen, scrollPosition: scroll.ScrollY);

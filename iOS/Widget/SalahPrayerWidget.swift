@@ -54,22 +54,23 @@ private struct PrayerFace: View {
         "\(entry.english ? "Now" : "Nu") · \(entry.moment?.current?.name ?? "—")"
     }
 
-    private var nextLabel: String { entry.english ? "Next" : "Næste" }
+    private func countdownLabel(for prayer: NextPrayer) -> String {
+        "\(prayer.name) \(entry.english ? "in" : "om")"
+    }
 
     private var showsCurrentBadge: Bool {
         guard let current = entry.moment?.current else { return false }
         return family == .systemSmall || !current.isInDailyList
     }
 
-    private var asOfStamp: some View {
-        Group {
-            if let label = entry.asOfLabel {
-                Text(verbatim: label)
-                    .font(.caption2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-        }
+    private func countdown(_ interval: ClosedRange<Date>) -> some View {
+        let timer = Text(timerInterval: interval, pauseTime: interval.upperBound, countsDown: true)
+        return timer
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .accessibilityLabel(entry.english ? "Time remaining" : "Tid tilbage")
+            .accessibilityValue(timer)
     }
 
     private var lockScreen: some View {
@@ -78,15 +79,16 @@ private struct PrayerFace: View {
                 Text(verbatim: currentLabel)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                if let next = entry.nextPrayer {
-                    Text(verbatim: "\(entry.nextDayLabel ?? nextLabel) · \(next.name) \(next.time)")
-                        .monospacedDigit()
-                        .font(.subheadline.weight(.semibold))
+                if let next = entry.nextCountdown {
+                    let label = countdownLabel(for: next.prayer)
+                    Text(verbatim: entry.nextDayLabel.map { "\($0) · \(label)" } ?? label)
+                        .font(.caption.weight(.semibold))
+                    countdown(next.interval)
+                        .font(.headline.weight(.semibold))
                 } else {
                     Text(entry.english ? "Next time unavailable" : "Næste tid ukendt")
                         .font(.subheadline.weight(.medium))
                 }
-                asOfStamp.foregroundStyle(.secondary)
             } else {
                 Text(entry.english ? "Open Salah Times" : "Åbn Salah Times")
                     .font(.subheadline.weight(.medium))
@@ -113,19 +115,17 @@ private struct PrayerFace: View {
                     .background(currentAccent.opacity(0.16), in: Capsule())
             }
             Spacer(minLength: 3)
-            if let next = entry.nextPrayer {
-                if !showsCurrentBadge {
-                    Text(entry.english ? "Next prayer" : "Næste bøn")
-                        .font(.caption).foregroundStyle(secondary)
+            if let next = entry.nextCountdown {
+                if let day = entry.nextDayLabel {
+                    Text(verbatim: day).font(.caption).foregroundStyle(secondary)
+                } else if !showsCurrentBadge {
+                    Text(entry.english ? "Next prayer" : "Næste bøn").font(.caption).foregroundStyle(secondary)
                 }
-                let prefix = entry.nextDayLabel ?? (showsCurrentBadge ? nextLabel : nil)
-                Text(verbatim: prefix.map { "\($0) · \(next.name)" } ?? next.name)
+                Text(verbatim: countdownLabel(for: next.prayer))
                     .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                Text(verbatim: next.time)
+                countdown(next.interval)
                     .font(.system(size: showsCurrentBadge ? 28 : 33, weight: .semibold, design: .rounded))
                     .foregroundStyle(accent)
-                    .monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 2)
             } else {
                 Text(entry.moment == nil
@@ -134,7 +134,6 @@ private struct PrayerFace: View {
                     .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            asOfStamp.foregroundStyle(secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -192,7 +191,8 @@ private struct PrayerFace: View {
 struct SalahPrayerWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SalahPrayerWidget", provider: PrayerProvider()) { entry in
-            PrayerFace(entry: entry)
+            // Check at render time: WidgetKit may prepare an entry in advance or render it late.
+            PrayerFace(entry: entry.forDisplay(at: Date()))
         }
         .configurationDisplayName("Salah Times")
         .description("Prayer widget description")

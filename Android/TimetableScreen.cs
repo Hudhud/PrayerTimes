@@ -1,7 +1,6 @@
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Views;
-using Android.Views.Accessibility;
 using Android.Widget;
 using Application.Calendars;
 using Domain.Models;
@@ -20,10 +19,6 @@ public sealed partial class MainActivity
     private PrayerEvent? nextPrayer;
     private DateTimeOffset refreshPrayerAt;
     private DateTimeOffset lastTodayClock;
-
-    private Button? openDateButton;
-    private LinearLayout? openDatePanel;
-    private LinearLayout? calendarDays;
 
     private string AsrMethod => hanafi ? "Hanafi" : "Standard";
 
@@ -170,7 +165,8 @@ public sealed partial class MainActivity
     private LinearLayout BuildPrayerTimes(DailyPrayerTimes day)
     {
         var panel = Panel(Surface, Outline);
-        var prayers = PrayerDay.Events(day, hanafi);
+        var prayers = PrayerDay.Events(day, hanafi).ToList();
+        prayers.Insert(1, new PrayerEvent(T("Solopgang", "Sunrise"), PrayerDay.AvailableSunrise(day)));
         for (var i = 0; i < prayers.Count; i++)
         {
             var prayer = prayers[i];
@@ -178,14 +174,9 @@ public sealed partial class MainActivity
             {
                 panel.AddView(Divider());
             }
-            if (i == 1)
-            {
-                AddPrayerRow(panel, T("Solopgang", "Sunrise"), string.IsNullOrEmpty(day.SunriseTime) ? "—" : day.SunriseTime, null, secondary: true);
-                panel.AddView(Divider());
-            }
             var note = prayer.StartsAt is null ? T("Ikke tilgængelig", "Time unavailable") :
                 prayer.StartsAt.Value.Date > day.Date ? T("Næste døgn", "Next day") : null;
-            AddPrayerRow(panel, prayer.Name, prayer.Time ?? "—", note);
+            AddPrayerRow(panel, prayer.Name, prayer.Time ?? "—", note, secondary: i == 1);
         }
         if (day.HasUnavailableTimes)
         {
@@ -205,195 +196,16 @@ public sealed partial class MainActivity
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetMinimumHeight(Dp(45));
         row.SetPadding(Dp(14), Dp(5), Dp(14), Dp(5));
-        row.AddView(Label(name, 15, secondary ? Muted : Text, bold: !secondary), new LinearLayout.LayoutParams(0, -2, 1));
+        var detail = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        detail.AddView(Label(name, 15, secondary ? Muted : Text, bold: !secondary), MatchWidth());
         if (note is not null)
         {
-            row.AddView(Label(note, 12, Muted), new LinearLayout.LayoutParams(-2, -2) { RightMargin = Dp(10) });
+            detail.AddView(Label(note, 12, Muted), MatchWidth());
         }
+        row.AddView(detail, new LinearLayout.LayoutParams(0, -2, 1) { RightMargin = Dp(8) });
         var value = Label(time, 18, secondary ? Muted : Text, bold: !secondary);
         value.FontFeatureSettings = "tnum";
         row.AddView(value, new LinearLayout.LayoutParams(-2, -2));
         panel.AddView(row, MatchWidth());
-    }
-
-    private LinearLayout BuildCalendarHeader()
-    {
-        var header = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        header.SetPadding(Dp(20), Dp(8), Dp(20), 0);
-        var row = new LinearLayout(this);
-        row.SetGravity(GravityFlags.CenterVertical);
-        var title = Capitalize(month.ToString("MMMM yyyy", UiCulture));
-        var date = ActionButton(title + " ⌄", OpenCalendarDatePicker,
-            description: T($"Vælg dato, {title}", $"Choose date, {title}"));
-        date.Gravity = GravityFlags.CenterVertical | GravityFlags.Left;
-        row.AddView(date, new LinearLayout.LayoutParams(0, -2, 1));
-        row.AddView(ActionButton(T("Skift sted", "Change location"), OpenPlaces), new LinearLayout.LayoutParams(-2, -2) { LeftMargin = Dp(8) });
-        header.AddView(row, MatchWidth());
-        header.AddView(Label($"{place.Name}   ·   Asr {AsrMethod}", 14, Muted), MatchWidth(top: 5, bottom: 7));
-
-        var navigation = new LinearLayout(this);
-        var previous = ActionButton(T("‹ Forrige", "‹ Previous"), () => ChangeMonth(-1), description: T("Forrige måned", "Previous month"));
-        previous.Enabled = month > FirstCalendarMonth;
-        navigation.AddView(previous, new LinearLayout.LayoutParams(0, -2, 1));
-        navigation.AddView(ActionButton(T("I dag", "Today"), OpenTodayInCalendar),
-            new LinearLayout.LayoutParams(0, -2, 1) { LeftMargin = Dp(6), RightMargin = Dp(6) });
-        var next = ActionButton(T("Næste ›", "Next ›"), () => ChangeMonth(1), description: T("Næste måned", "Next month"));
-        next.Enabled = month < LastCalendarMonth;
-        navigation.AddView(next, new LinearLayout.LayoutParams(0, -2, 1));
-        header.AddView(navigation, MatchWidth(bottom: 7));
-        return header;
-    }
-
-    private void RenderCalendar(bool jumpToSelected)
-    {
-        if (!HasSelectedPlace)
-        {
-            RenderLocationRequired();
-            return;
-        }
-
-        AddLocationPanel();
-        openDateButton = null;
-        openDatePanel = null;
-        var list = calendarDays = Panel(Surface, Outline);
-        for (var date = month; date < month.AddMonths(1); date = date.AddDays(1))
-        {
-            var day = date;
-            var group = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            var button = ActionButton("");
-            button.Gravity = GravityFlags.CenterVertical | GravityFlags.Left;
-            button.SetPadding(Dp(13), Dp(4), Dp(13), Dp(4));
-            button.Background = Pressable(Surface, 12);
-            button.SetTextColor(day == displayedToday ? Accent : Text);
-            button.SetAccessibilityDelegate(new CalendarDateDisclosure(() => selectedDate == day,
-                T("Vis bønnetider", "Show prayer times"), T("Skjul bønnetider", "Hide prayer times")));
-            SetCalendarDateDisclosure(day, button, expanded: false);
-            group.AddView(button, MatchWidth());
-            var schedule = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            schedule.SetPadding(Dp(8), 0, Dp(8), Dp(7));
-            schedule.Visibility = ViewStates.Gone;
-            group.AddView(schedule, MatchWidth());
-            button.Click += (_, _) => SelectDate(day, button, schedule);
-
-            if (date == selectedDate)
-            {
-                OpenDate(day, button, schedule);
-            }
-            if (date != month)
-            {
-                list.AddView(Divider());
-            }
-            list.AddView(group, MatchWidth());
-        }
-        content.AddView(list, MatchWidth());
-
-        if (jumpToSelected)
-        {
-            ScrollToCalendarDate();
-        }
-    }
-
-    private void SelectDate(DateOnly date, Button button, LinearLayout panel)
-    {
-        var previousDate = selectedDate;
-        selectedDate = null;
-        if (previousDate is { } previous && openDateButton is not null && openDatePanel is not null)
-        {
-            SetCalendarDateDisclosure(previous, openDateButton, expanded: false);
-            openDatePanel.RemoveAllViews();
-            openDatePanel.Visibility = ViewStates.Gone;
-        }
-
-        openDateButton = null;
-        openDatePanel = null;
-        if (previousDate != date)
-        {
-            OpenDate(date, button, panel);
-            if (GetSystemService(AccessibilityService) is AccessibilityManager { IsTouchExplorationEnabled: true })
-            {
-                AfterLayout(button, () =>
-                {
-                    using var bounds = new Rect(0, 0, button.Width, button.Height);
-                    button.RequestRectangleOnScreen(bounds, immediate: true);
-                });
-            }
-            else
-            {
-                ScrollToCalendarDate();
-            }
-        }
-    }
-
-    private void ScrollToCalendarDate()
-    {
-        if (openDateButton?.Parent is View selected && calendarDays is { } list)
-        {
-            var calendarScroll = scroll;
-            var padding = content.PaddingTop;
-            AfterLayout(calendarScroll, () =>
-            {
-                if (openDateButton?.Parent == selected)
-                {
-                    calendarScroll.ScrollTo(0, list.Top + selected.Top - padding);
-                }
-            });
-        }
-    }
-
-    private void OpenDate(DateOnly date, Button button, LinearLayout panel)
-    {
-        selectedDate = date;
-        openDateButton = button;
-        openDatePanel = panel;
-        SetCalendarDateDisclosure(date, button, expanded: true);
-        panel.AddView(BuildPrayerTimes(Day(date)), MatchWidth());
-        panel.Visibility = ViewStates.Visible;
-    }
-
-    private void SetCalendarDateDisclosure(DateOnly date, Button button, bool expanded)
-    {
-        var dateLabel = Capitalize(date.ToString(T("dddd d. MMMM", "dddd d MMMM"), UiCulture));
-        var today = date == displayedToday ? T("I dag", "Today") : null;
-        var visibleLabel = today is null ? dateLabel : $"{dateLabel} · {today}";
-        var label = today is null ? dateLabel : $"{dateLabel}, {today}";
-        button.Text = $"{visibleLabel}  {(expanded ? "⌃" : "⌄")}";
-        var state = expanded ? T("Foldet ud", "Expanded") : T("Foldet sammen", "Collapsed");
-        if (OperatingSystem.IsAndroidVersionAtLeast(30))
-        {
-            button.ContentDescription = label;
-            button.StateDescription = state;
-        }
-        else
-        {
-            button.ContentDescription = $"{label}, {state}";
-        }
-    }
-
-    private sealed class CalendarDateDisclosure(Func<bool> isExpanded, string expand, string collapse) : View.AccessibilityDelegate
-    {
-        public override void OnInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info)
-        {
-            base.OnInitializeAccessibilityNodeInfo(host, info);
-            using var label = new Java.Lang.String(isExpanded() ? collapse : expand);
-            using var click = new AccessibilityNodeInfo.AccessibilityAction((int)global::Android.Views.Accessibility.Action.Click, label);
-            info.AddAction(click);
-        }
-    }
-
-    private void ChangeMonth(int direction)
-    {
-        month = month.AddMonths(direction);
-        var today = DateOnly.FromDateTime(clock.NowIn(place.TimeZoneId).Date);
-        selectedDate = month == MonthOf(today) ? today : null;
-        Show(Screen.Calendar, jumpToSelected: selectedDate.HasValue);
-    }
-
-    private void OpenTodayInCalendar() => OpenCalendarDate(DateOnly.FromDateTime(clock.NowIn(place.TimeZoneId).Date));
-
-    private void OpenCalendarDate(DateOnly date)
-    {
-        month = MonthOf(date);
-        selectedDate = date;
-        Show(Screen.Calendar, jumpToSelected: true);
     }
 }

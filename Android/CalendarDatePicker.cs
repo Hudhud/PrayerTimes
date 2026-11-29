@@ -12,7 +12,7 @@ public sealed partial class MainActivity
 
     private void OpenCalendarDatePicker()
     {
-        var picked = selectedDate ?? month;
+        var picked = selectedDate;
         var fields = new LinearLayout(this) { Orientation = Orientation.Vertical };
         fields.SetPadding(Dp(24), Dp(8), Dp(24), Dp(12));
         var monthLabel = T("Måned", "Month");

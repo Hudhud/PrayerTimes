@@ -1,10 +1,10 @@
 using System.Globalization;
-using SalahTimes.iOS;
+using Application.Calendars;
 using Xunit;
 
 namespace PrayerTimes.Tests;
 
-public sealed class IPhoneCalendarGridTests
+public sealed class CalendarMonthGridTests
 {
     [Theory]
     [InlineData("da-DK", 6, 6)]
@@ -41,5 +41,16 @@ public sealed class IPhoneCalendarGridTests
         Assert.Equal(1, grid.DayAt(0, 5));
         Assert.Equal(31, grid.DayAt(5, 0));
         Assert.Null(grid.DayAt(5, 1));
+    }
+
+    [Theory]
+    [InlineData(2028, 2, 4, 1, 29)]
+    [InlineData(9999, 12, 4, 4, 31)]
+    public void DateInGridUsesTheSelectedMonthAndYear(int year, int month, int week, int column, int day)
+    {
+        var grid = new CalendarMonthGrid(new DateOnly(year, month, 12), DayOfWeek.Monday);
+
+        Assert.Equal(new DateOnly(year, month, day), grid.DateAt(week, column));
+        Assert.Null(grid.DateAt(0, 0));
     }
 }

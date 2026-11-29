@@ -109,7 +109,7 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
         configuration.TitleTextAttributesTransformer = attributes => new UIStringAttributes(new Foundation.NSMutableDictionary(attributes))
         {
             Font = style == UIFontTextStyle.LargeTitle
-                ? UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(34, UIFontWeight.Bold))
+                ? UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(31, UIFontWeight.Bold))
                 : UIFont.GetPreferredFontForTextStyle(style)
         }.Dictionary;
         button.Configuration = configuration;
@@ -142,6 +142,29 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
             card.AddArrangedSubview(view);
         }
         return card;
+    }
+
+    protected static UIStackView ActionRows(params UIView[] rows)
+    {
+        var group = Card();
+        group.DirectionalLayoutMargins = new NSDirectionalEdgeInsets(0, 12, 0, 12);
+        group.Spacing = 0;
+        foreach (var row in rows)
+        {
+            if (group.ArrangedSubviews.Length > 0)
+            {
+                group.AddArrangedSubview(Divider());
+            }
+            group.AddArrangedSubview(row);
+        }
+        return group;
+    }
+
+    private static UIView Divider()
+    {
+        var divider = new UIView { BackgroundColor = PrayerTheme.Outline, AccessibilityElementsHidden = true };
+        divider.HeightAnchor.ConstraintEqualTo(1).Active = true;
+        return divider;
     }
 
     protected static void Clear(UIStackView stack)
@@ -177,9 +200,7 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
             }
             if (list.ArrangedSubviews.Length > 0)
             {
-                var divider = new UIView { BackgroundColor = PrayerTheme.Outline, AccessibilityElementsHidden = true };
-                divider.HeightAnchor.ConstraintEqualTo(1).Active = true;
-                list.AddArrangedSubview(divider);
+                list.AddArrangedSubview(Divider());
             }
             var title = Label(prayer.Name);
             var time = Label(value, UIFontTextStyle.Callout);
