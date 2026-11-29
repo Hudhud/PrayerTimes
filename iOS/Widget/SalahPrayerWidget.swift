@@ -14,7 +14,7 @@ private struct PrayerProvider: TimelineProvider {
            let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
             return snapshot.entries(from: now)
         }
-        return [PrayerEntry(date: now, city: nil, english: systemEnglish, moment: nil)]
+        return [PrayerEntry(date: now, city: nil, english: systemEnglish, moment: nil, timeZone: nil)]
     }
 
     func placeholder(in context: Context) -> PrayerEntry {
@@ -24,7 +24,8 @@ private struct PrayerProvider: TimelineProvider {
         let next = NextPrayer(name: "Asr", time: "15:06", starts: now.addingTimeInterval(2200).timeIntervalSince1970)
         let current = CurrentPrayer(name: "Dhuhr", isInDailyList: true)
         return PrayerEntry(date: now, city: "København", english: systemEnglish,
-                          moment: PrayerMoment(at: now.timeIntervalSince1970, current: current, next: next, rows: rows))
+                          moment: PrayerMoment(at: now.timeIntervalSince1970, current: current, next: next, rows: rows),
+                          timeZone: TimeZone(identifier: "Europe/Copenhagen"))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerEntry) -> Void) {
@@ -58,6 +59,17 @@ private struct PrayerFace: View {
         return family == .systemSmall || !current.isInDailyList
     }
 
+    private var asOfStamp: some View {
+        Group {
+            if let label = entry.asOfLabel {
+                Text(verbatim: label)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
+    }
+
     private var lockScreen: some View {
         VStack(alignment: .leading, spacing: 2) {
             if entry.moment != nil {
@@ -65,17 +77,14 @@ private struct PrayerFace: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 if let next = entry.nextPrayer {
-                    HStack(spacing: 4) {
-                        Text(verbatim: "\(next.name) \(entry.english ? "in" : "om")")
-                            .layoutPriority(1)
-                        Text(timerInterval: entry.date...Date(timeIntervalSince1970: next.starts), countsDown: true)
-                            .monospacedDigit()
-                    }
-                    .font(.subheadline.weight(.semibold))
+                    Text(verbatim: "\(entry.english ? "Next" : "Næste") · \(next.name) \(next.time)")
+                        .monospacedDigit()
+                        .font(.subheadline.weight(.semibold))
                 } else {
                     Text(entry.english ? "Next time unavailable" : "Næste tid ukendt")
                         .font(.subheadline.weight(.medium))
                 }
+                asOfStamp.foregroundStyle(.secondary)
             } else {
                 Text(entry.english ? "Open Salah Times" : "Åbn Salah Times")
                     .font(.subheadline.weight(.medium))
@@ -111,17 +120,10 @@ private struct PrayerFace: View {
                     .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 Text(verbatim: next.time)
                     .font(.system(size: showsCurrentBadge ? 28 : 33, weight: .semibold, design: .rounded))
+                    .foregroundStyle(accent)
                     .monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 2)
-                HStack(spacing: 5) {
-                    Image(systemName: "timer").accessibilityHidden(true)
-                    Text(timerInterval: entry.date...Date(timeIntervalSince1970: next.starts), countsDown: true)
-                        .monospacedDigit()
-                }
-                .font(.caption.weight(.semibold)).foregroundStyle(accent)
-                .accessibilityLabel(entry.english ? "Time remaining" : "Tid tilbage")
-                .accessibilityValue(Text(timerInterval: entry.date...Date(timeIntervalSince1970: next.starts), countsDown: true))
             } else {
                 Text(entry.moment == nil
                      ? (entry.english ? "Open Salah Times to update prayer times." : "Åbn Salah Times for at opdatere bedetiderne.")
@@ -129,6 +131,7 @@ private struct PrayerFace: View {
                     .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
+            asOfStamp.foregroundStyle(secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

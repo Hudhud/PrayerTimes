@@ -50,6 +50,7 @@ public sealed class IPhoneWidgetScheduleTests
         var nextMidnight = DanishTime.At(date.AddDays(1), TimeOnly.MinValue);
 
         Assert.Equal(TimeSpan.FromHours(23), nextMidnight - midnight);
+        Assert.Equal(PrayerCities.Default.TimeZoneId, widget.TimeZoneId);
         Assert.Equal(midnight.ToUnixTimeSeconds(), widget.Moments[0].At);
         Assert.Single(widget.Moments, moment => moment.At == nextMidnight.ToUnixTimeSeconds());
         Assert.Equal(DanishTime.At(date.AddDays(14), TimeOnly.MinValue).ToUnixTimeSeconds(), widget.Expires);

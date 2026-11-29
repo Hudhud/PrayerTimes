@@ -21,6 +21,7 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
 {
     private PrayerReminders? reminders;
     private PrayerAppState? prayerState;
+    private NSObject? clockObserver;
     public override UIWindow? Window { get; set; }
 
     public override void WillConnect(UIScene scene, UISceneSession session, UISceneConnectionOptions connectionOptions)
@@ -37,15 +38,16 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
         state.Changed += () => _ = PrayerWidgetSnapshot.RefreshAsync(state);
         Window = new UIWindow(windowScene) { RootViewController = new SalahTabs(state, reminders) };
         Window.MakeKeyAndVisible();
+        clockObserver = UIApplication.Notifications.ObserveSignificantTimeChange((_, _) =>
+        {
+            UpdateTodayClock();
+            _ = PrayerWidgetSnapshot.RefreshAsync(state, reloadUnchanged: true);
+        });
     }
 
     public override void DidBecomeActive(UIScene scene)
     {
-        if (Window?.RootViewController is SalahTabs
-            { SelectedViewController: UINavigationController { VisibleViewController: TodayViewController today } })
-        {
-            today.UpdateClock();
-        }
+        UpdateTodayClock();
         if (prayerState is { } state)
         {
             state.Location.RefreshOnActive();
@@ -59,5 +61,23 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
 
     public override void DidEnterBackground(UIScene scene) => prayerState?.Location.Pause();
 
-    public override void DidDisconnect(UIScene scene) => prayerState?.Location.Pause();
+    public override void DidDisconnect(UIScene scene)
+    {
+        prayerState?.Location.Pause();
+        if (clockObserver is { } observer)
+        {
+            NSNotificationCenter.DefaultCenter.RemoveObserver(observer);
+            observer.Dispose();
+            clockObserver = null;
+        }
+    }
+
+    private void UpdateTodayClock()
+    {
+        if (Window?.RootViewController is SalahTabs
+            { SelectedViewController: UINavigationController { VisibleViewController: TodayViewController today } })
+        {
+            today.UpdateClock();
+        }
+    }
 }

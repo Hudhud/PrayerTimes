@@ -8,7 +8,7 @@ internal sealed record WidgetPrayerRow(string Name, string? Time);
 internal sealed record WidgetCurrentPrayer(string Name, bool IsInDailyList);
 internal sealed record WidgetNextPrayer(string Name, string Time, long Starts);
 internal sealed record WidgetMoment(long At, WidgetCurrentPrayer? Current, WidgetNextPrayer? Next, List<WidgetPrayerRow> Rows);
-internal sealed record WidgetSchedule(string City, bool English, long Expires, List<WidgetMoment> Moments)
+internal sealed record WidgetSchedule(string City, bool English, string TimeZoneId, long Expires, List<WidgetMoment> Moments)
 {
     public static WidgetSchedule Build(PrayerCity place, TwilightAngles angles, bool hanafi, bool english, DateOnly firstDay,
         CancellationToken cancellation)
@@ -36,7 +36,7 @@ internal sealed record WidgetSchedule(string City, bool English, long Expires, L
                 at = LocalTime.FromUtc(status.RefreshAt, place.TimeZoneId);
             }
         }
-        return new(place.Name, english, Midnight(end).ToUnixTimeSeconds(), moments);
+        return new(place.Name, english, place.TimeZoneId, Midnight(end).ToUnixTimeSeconds(), moments);
     }
 }
 
