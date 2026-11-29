@@ -41,9 +41,15 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         }
 
         Schedule(context, clockChanged: intent.Action is Intent.ActionTimeChanged or Intent.ActionTimezoneChanged);
-        if ((intent.Action is AlarmManager.ActionScheduleExactAlarmPermissionStateChanged or
-            NotificationManager.ActionAppBlockStateChanged or NotificationManager.ActionNotificationChannelBlockStateChanged) &&
-            Enabled(PrayerPreferences.Open(context)))
+        var notificationAccessChanged = OperatingSystem.IsAndroidVersionAtLeast(28) &&
+            intent.Action is NotificationManager.ActionAppBlockStateChanged or NotificationManager.ActionNotificationChannelBlockStateChanged;
+        if (notificationAccessChanged)
+        {
+            PrayerLocationReceiver.Sync(context);
+        }
+        var exactAlarmAccessChanged = OperatingSystem.IsAndroidVersionAtLeast(31) &&
+            intent.Action == AlarmManager.ActionScheduleExactAlarmPermissionStateChanged;
+        if ((exactAlarmAccessChanged || notificationAccessChanged) && Enabled(PrayerPreferences.Open(context)))
         {
             PrayerWidgetProvider.Refresh(context);
         }
@@ -53,6 +59,11 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
 
     internal static bool Enabled(ISharedPreferences settings) =>
         settings.GetBoolean(ReminderKey, false) || settings.GetBoolean(AdhanKey, false);
+
+    internal static bool HasDeliverableCategory(Context context, ISharedPreferences settings) =>
+        Enabled(settings) && context.GetSystemService(Context.NotificationService) is NotificationManager notifications &&
+        notifications.AreNotificationsEnabled() &&
+        (CategoryEnabled(settings, notifications, ReminderKey) || CategoryEnabled(settings, notifications, AdhanKey));
 
     internal static bool CanPost(Context context) =>
         context.GetSystemService(Context.NotificationService) is NotificationManager manager && manager.AreNotificationsEnabled();
@@ -68,6 +79,9 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             manager.GetNotificationChannel(key == ReminderKey ? PreviousReminderChannel : PreviousAdhanChannel);
         return channel?.Importance == NotificationImportance.None;
     }
+
+    private static bool CategoryEnabled(ISharedPreferences settings, NotificationManager manager, string key) =>
+        settings.GetBoolean(key, false) && !ChannelBlocked(manager, key);
 
     internal static bool CanScheduleExactly(Context context) =>
         !OperatingSystem.IsAndroidVersionAtLeast(31) ||
@@ -99,8 +113,8 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
 
             var place = PrayerPreferences.SelectedPlace(context, settings);
             var hanafi = settings.GetBoolean(PrayerPreferences.HanafiKey, false);
-            var reminders = settings.GetBoolean(ReminderKey, false) && !ChannelBlocked(notifications, ReminderKey);
-            var adhan = settings.GetBoolean(AdhanKey, false) && !ChannelBlocked(notifications, AdhanKey);
+            var reminders = CategoryEnabled(settings, notifications, ReminderKey);
+            var adhan = CategoryEnabled(settings, notifications, AdhanKey);
             if (!reminders && !adhan)
             {
                 CancelAlarms(context, alarms, settings);

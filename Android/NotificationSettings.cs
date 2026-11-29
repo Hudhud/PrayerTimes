@@ -155,6 +155,7 @@ public sealed partial class MainActivity
     private void RefreshPrayerNotificationSettings()
     {
         PrayerNotificationReceiver.Reschedule(this);
+        PrayerLocationReceiver.Sync(this);
         if (returningFromPrayerNotificationSettings)
         {
             returningFromPrayerNotificationSettings = false;

@@ -32,7 +32,10 @@ public sealed class PrayerLocationReceiver : BroadcastReceiver
             ? fix.Accuracy : float.PositiveInfinity;
 
     private static bool ShouldTrack(Context context, ISharedPreferences settings) =>
-        UsesAutomaticLocation(settings) && settings.GetBoolean(BackgroundLocationKey, false) && HasPermission(context);
+        UsesAutomaticLocation(settings) && settings.GetBoolean(BackgroundLocationKey, false) && HasPermission(context) &&
+        (!OperatingSystem.IsAndroidVersionAtLeast(28) ||
+         context.GetSystemService(Context.ActivityService) is not ActivityManager { IsBackgroundRestricted: true }) &&
+        (PrayerWidgetProvider.HasWidgets(context) || PrayerNotificationReceiver.HasDeliverableCategory(context, settings));
 
     internal static void Sync(Context context)
     {
@@ -101,9 +104,15 @@ public sealed class PrayerLocationReceiver : BroadcastReceiver
             return;
         }
 
-        var settings = PrayerPreferences.Open(context);
-        if (intent.Action != LocationAction || !ShouldTrack(context, settings))
+        if (intent.Action != LocationAction)
         {
+            return;
+        }
+
+        var settings = PrayerPreferences.Open(context);
+        if (!ShouldTrack(context, settings))
+        {
+            Sync(context);
             return;
         }
 
