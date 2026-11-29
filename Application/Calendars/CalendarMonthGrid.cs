@@ -1,8 +1,8 @@
-namespace SalahTimes.iOS;
+namespace Application.Calendars;
 
-internal readonly struct CalendarMonthGrid(DateOnly date, DayOfWeek firstWeekday)
+public readonly struct CalendarMonthGrid(DateOnly date, DayOfWeek firstWeekday)
 {
-    private const int DaysInWeek = 7;
+    public const int DaysInWeek = 7;
     private readonly DateOnly month = new(date.Year, date.Month, 1);
 
     private int LeadingDays => ((int)month.DayOfWeek - (int)firstWeekday + DaysInWeek) % DaysInWeek;
@@ -10,6 +10,9 @@ internal readonly struct CalendarMonthGrid(DateOnly date, DayOfWeek firstWeekday
     public int WeekCount => (LeadingDays + DayCount + DaysInWeek - 1) / DaysInWeek;
 
     public DayOfWeek WeekdayAt(int column) => (DayOfWeek)(((int)firstWeekday + column) % DaysInWeek);
+
+    public DateOnly? DateAt(int week, int column) =>
+        DayAt(week, column) is { } day ? new DateOnly(month.Year, month.Month, day) : null;
 
     public int? DayAt(int week, int column)
     {

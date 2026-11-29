@@ -16,7 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Android/PrayerAlarmTiming.cs" Link="PrayerAlarmTiming.cs" />
-    <Compile Include="../iOS/CalendarMonthGrid.cs" Link="CalendarMonthGrid.cs" />
     <Compile Include="../iOS/LocationFixQuality.cs" Link="LocationFixQuality.cs" />
     <Compile Include="../iOS/Widget/PrayerWidgetSchedule.cs" Link="PrayerWidgetSchedule.cs" />
     <None Include="../Web/wwwroot/data/prayer-places.json" Link="prayer-places.json" CopyToOutputDirectory="PreserveNewest" />

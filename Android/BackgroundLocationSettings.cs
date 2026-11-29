@@ -97,11 +97,9 @@ public sealed partial class MainActivity
             var oldToday = DateOnly.FromDateTime(clock.NowIn(place.TimeZoneId).Date);
             place = selection;
             schedule = new LocalPrayerSchedule(selection, PrayerPreferences.Angles(preferences));
-            if (month == MonthOf(oldToday) && selectedDate == oldToday)
+            if (selectedDate == oldToday)
             {
-                var today = DateOnly.FromDateTime(clock.NowIn(place.TimeZoneId).Date);
-                month = MonthOf(today);
-                selectedDate = today;
+                selectedDate = DateOnly.FromDateTime(clock.NowIn(place.TimeZoneId).Date);
             }
         }
     }
