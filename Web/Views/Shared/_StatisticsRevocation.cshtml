@@ -1,0 +1,44 @@
+@model string
+@using Web.Controllers
+
+<script>
+    (() => {
+        const disableKey = @Json.Serialize("ga-disable-" + Model);
+        const revocationKey = @Json.Serialize(HomeController.AnalyticsRevocationCookie);
+        const stopMeasurement = () => { window[disableKey] = true; };
+        const checkRevocation = () => {
+            if (document.cookie.split(';').some(cookie => cookie.trim() === `${revocationKey}=1`)) {
+                stopMeasurement();
+            }
+        };
+
+        checkRevocation();
+        window.cookieStore?.addEventListener('change', event => {
+            if (event.changed.some(cookie => cookie.name === revocationKey)) {
+                checkRevocation();
+            }
+        });
+        window.addEventListener('storage', event => {
+            if (event.key === revocationKey && event.newValue === '1') {
+                stopMeasurement();
+            }
+        });
+        window.addEventListener('pageshow', checkRevocation);
+        window.addEventListener('focus', checkRevocation);
+        document.addEventListener('visibilitychange', checkRevocation);
+
+        document.addEventListener('submit', event => {
+            if (event.defaultPrevented || !event.target.matches('[data-statistics-choice]') || event.submitter?.value !== 'no') {
+                return;
+            }
+
+            stopMeasurement();
+            try {
+                localStorage.setItem(revocationKey, '1');
+                localStorage.removeItem(revocationKey);
+            } catch {
+                // The form still saves the preference and sets the revocation cookie.
+            }
+        });
+    })();
+</script>

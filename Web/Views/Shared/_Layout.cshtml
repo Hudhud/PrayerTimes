@@ -2,6 +2,8 @@
 @{
     var statistics = Context.Request.Cookies[HomeController.AnalyticsCookie];
     var offlinePlan = ViewData["OfflinePlan"] is true;
+    var analyticsEnabled = SiteConfiguration.GetValue<bool>("Analytics:Enabled");
+    var measurementId = SiteConfiguration["Analytics:MeasurementId"] ?? "G-03RLGPN608";
 }
 <!DOCTYPE html>
 <html lang="@T("da", "en")">
@@ -18,9 +20,12 @@
     }
     <link rel="icon" href="~/icons/favicon.svg" type="image/svg+xml" sizes="any" asp-append-version="@(!offlinePlan)" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="@(!offlinePlan)" />
-    @if (!offlinePlan && statistics == "yes" && SiteConfiguration.GetValue<bool>("Analytics:Enabled"))
+    @if (!offlinePlan && (analyticsEnabled || statistics == "yes"))
     {
-        var measurementId = SiteConfiguration["Analytics:MeasurementId"] ?? "G-03RLGPN608";
+        <partial name="_StatisticsRevocation" model="measurementId" />
+    }
+    @if (!offlinePlan && statistics == "yes" && analyticsEnabled)
+    {
         var (measurementPath, measurementTitle) = ViewContext.RouteData.Values["action"] switch
         {
             nameof(HomeController.Index) or nameof(HomeController.City) => ("/timetable", "Timetable"),

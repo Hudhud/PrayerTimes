@@ -70,6 +70,49 @@ test('an allowed preference measures broad page categories until withdrawn', asy
     expect(requests).toHaveLength(4);
 });
 
+test('withdrawing consent stops a tag already loaded in another tab', async ({ page, context, baseURL }) => {
+    // Exercise the live fallback on browsers without Cookie Store events.
+    await context.addInitScript(() => Object.defineProperty(window, 'cookieStore', { value: undefined }));
+    const requests = await interceptGoogleTag(context, baseURL);
+    await context.addCookies([{ name: 'salahtimes-statistics', value: 'yes', url: baseURL, httpOnly: true }]);
+    await page.goto('/en/post-8000');
+    const preferences = await context.newPage();
+    await preferences.goto('/en/privatliv');
+    expect(requests).toHaveLength(2);
+
+    const id = requests[0].url.searchParams.get('id');
+    const isStopped = tab => tab.evaluate(id => window[`ga-disable-${id}`] === true, id);
+    expect(await isStopped(page)).toBe(false);
+    await preferences.getByRole('button', { name: 'Decline' }).click();
+    await expect(preferences.getByText('Your choice Declined', { exact: true })).toBeVisible();
+    await expect.poll(() => isStopped(page)).toBe(true);
+    expect(requests).toHaveLength(2);
+    await expect(page).toHaveURL(/\/en\/post-8000$/);
+
+    await preferences.getByRole('button', { name: 'Allow' }).click();
+    await expect(preferences.getByText('Your choice Allowed', { exact: true })).toBeVisible();
+    await preferences.waitForLoadState('load');
+    expect(await isStopped(preferences)).toBe(false);
+    expect(await isStopped(page)).toBe(true);
+    expect(requests).toHaveLength(3);
+});
+
+test('default-off measurement ignores a previously saved allow preference', async ({ page, context }, testInfo) => {
+    const { analyticsOffURL } = testInfo.config.metadata;
+    test.skip(!analyticsOffURL, 'Provide TEST_ANALYTICS_OFF_URL when using an external test server.');
+    const requests = await interceptGoogleTag(context, analyticsOffURL);
+    const timetable = new URL('/en/post-8000', analyticsOffURL).href;
+    await page.goto(timetable);
+    await expect(page.getByRole('region', { name: 'Visitor analytics' })).toBeHidden();
+
+    await context.addCookies([{ name: 'salahtimes-statistics', value: 'yes', url: analyticsOffURL, httpOnly: true }]);
+    await page.reload();
+    await expect(page).toHaveTitle(/8000 Aarhus C/);
+    await expect(page.getByRole('region', { name: 'Visitor analytics' })).toBeHidden();
+    expect(await page.evaluate(() => window.dataLayer ?? null)).toBeNull();
+    expect(requests).toHaveLength(0);
+});
+
 async function expectCoarsePageView(page, origin, request, path, title) {
     const { url, referrer } = request;
     const id = url.searchParams.get('id');
