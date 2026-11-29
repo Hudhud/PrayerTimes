@@ -441,6 +441,31 @@ test('the mobile calendar link opens today and keeps the location and month cont
         document.querySelector('.calendar-header').getBoundingClientRect().bottom)).toBeTruthy();
 });
 
+test('jumping to today again replaces the carried date while the fragment stays the same', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'The desktop calendar has no day disclosures.');
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto('/aarhus');
+    const jumpToToday = page.getByRole('link', { name: 'Hop til i dag' });
+    const today = page.locator('#week-today');
+    const todayDate = await today.getAttribute('data-calendar-date');
+    await jumpToToday.click();
+    await expect(page).toHaveURL('/aarhus#week-today');
+
+    const otherDay = page.locator(`details[data-calendar-date]:not([data-calendar-date="${todayDate}"])`).first();
+    const otherDate = await otherDay.getAttribute('data-calendar-date');
+    const summary = otherDay.locator('summary');
+    await summary.evaluate(element => element.scrollIntoView({ block: 'start' }));
+    await summary.click();
+    const language = page.getByRole('link', { name: 'English', exact: true });
+    await expect(language).toHaveAttribute('href', new RegExp(otherDate));
+    await expect(page).toHaveURL('/aarhus#week-today');
+
+    await jumpToToday.click();
+    await expect(today).toHaveJSProperty('open', true);
+    await language.click();
+    await expect(page).toHaveURL(`/en/aarhus?month=${todayDate.slice(0, 7)}&week=${todayDate}#calendar-selection`);
+});
+
 test('on a narrow screen, the whole month is browsable and today is one tap away', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto('/koebenhavn?month=2025-12#month-title');
