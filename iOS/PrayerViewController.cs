@@ -101,7 +101,7 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
         configuration.PreferredSymbolConfigurationForImage = UIImageSymbolConfiguration.Create(12, UIImageSymbolWeight.Semibold);
         configuration.ContentInsets = new NSDirectionalEdgeInsets(2, 0, 2, 0);
         configuration.TitleLineBreakMode = UILineBreakMode.WordWrap;
-        configuration.TitleTextAttributesTransformer = attributes => new UIStringAttributes(attributes)
+        configuration.TitleTextAttributesTransformer = attributes => new UIStringAttributes(new Foundation.NSMutableDictionary(attributes))
         {
             Font = style == UIFontTextStyle.LargeTitle
                 ? UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(34, UIFontWeight.Bold))
@@ -110,7 +110,9 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
         button.Configuration = configuration;
         button.HorizontalAlignment = UIControlContentHorizontalAlignment.Fill;
         button.TitleLabel!.AdjustsFontForContentSizeCategory = true;
-        button.HeightAnchor.ConstraintGreaterThanOrEqualTo(44).Active = true;
+        var minimumHeight = button.HeightAnchor.ConstraintGreaterThanOrEqualTo(44);
+        minimumHeight.Priority = 999; // A stack view collapses hidden arranged rows to zero height.
+        minimumHeight.Active = true;
         button.TouchUpInside += (_, _) => action();
         return button;
     }

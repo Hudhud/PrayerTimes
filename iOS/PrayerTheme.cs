@@ -18,7 +18,7 @@ internal static class PrayerTheme
     public static readonly UIColor CurrentSurface = UIColor.FromRGB(0x22, 0x43, 0x37);
     public static readonly UIColor CurrentOutline = Contrast(0x598D79, 0xA3CFBB);
     public static readonly UIColor SelectionInk = Background;
-    public static readonly UIColor SwitchOn = Contrast(0x39745E, 0x30644F);
+    public static readonly UIColor SwitchOn = Contrast(0x39745E, 0x437E68);
 
     private static UIColor Contrast(int normal, int high)
     {

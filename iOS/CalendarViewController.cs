@@ -6,6 +6,12 @@ internal sealed class CalendarViewController(PrayerAppState state) : PrayerViewC
 {
     private DateOnly? selected;
 
+    public override void ViewWillAppear(bool animated)
+    {
+        base.ViewWillAppear(animated);
+        Refresh();
+    }
+
     protected override void Render()
     {
         var today = State.Today;
@@ -74,7 +80,7 @@ internal sealed class CalendarViewController(PrayerAppState state) : PrayerViewC
             }
             else
             {
-                var jump = Button(T("I dag", "Today"), () => Select(today));
+                var jump = Button(T("I dag", "Today"), () => Select(State.Today));
                 jump.AccessibilityLabel = T("Gå til i dag", "Go to today");
                 jump.SetContentHuggingPriority((float)UILayoutPriority.DefaultHigh, UILayoutConstraintAxis.Horizontal);
                 detail.AddArrangedSubview(new UIStackView([dateTitle, jump])
