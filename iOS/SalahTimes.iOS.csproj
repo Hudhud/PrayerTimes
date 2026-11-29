@@ -9,7 +9,7 @@
     <ApplicationTitle>Salah Times</ApplicationTitle>
     <ApplicationId>dk.salahtimes.ios</ApplicationId>
     <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationVersion>2</ApplicationVersion>
     <AppIcon>AppIcon</AppIcon>
     <CodesignEntitlements>Widget/AppGroup.entitlements</CodesignEntitlements>
     <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>

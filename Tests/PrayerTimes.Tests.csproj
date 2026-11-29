@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="../Android/PrayerAlarmTiming.cs" Link="PrayerAlarmTiming.cs" />
     <Compile Include="../iOS/LocationFixQuality.cs" Link="LocationFixQuality.cs" />
+    <Compile Include="../iOS/Widget/PrayerWidgetSchedule.cs" Link="PrayerWidgetSchedule.cs" />
     <None Include="../Web/wwwroot/data/prayer-places.json" Link="prayer-places.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/local-provider-2026.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
