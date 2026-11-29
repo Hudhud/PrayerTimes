@@ -7,6 +7,7 @@ namespace SalahTimes.iOS;
 
 internal sealed class SettingsViewController(PrayerAppState state, PrayerReminders reminders) : PrayerViewController(state)
 {
+    private UILabel locationMode = null!;
     private UILabel reminderStatus = null!;
     private UIButton allowNotifications = null!;
     private UIButton openNotificationSettings = null!;
@@ -16,6 +17,7 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
     {
         base.ViewDidLoad();
         reminders.StatusChanged += RefreshReminderStatus;
+        State.Location.Changed += UpdateLocationMode;
     }
 
     protected override void Dispose(bool disposing)
@@ -23,15 +25,18 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         if (disposing)
         {
             reminders.StatusChanged -= RefreshReminderStatus;
+            State.Location.Changed -= UpdateLocationMode;
         }
         base.Dispose(disposing);
     }
 
     protected override void Render()
     {
+        locationMode = Label(string.Empty, UIFontTextStyle.Footnote);
+        UpdateLocationMode();
         Content.AddArrangedSubview(Card(
             Label(T("Placering", "Location"), UIFontTextStyle.Headline),
-            Label($"{State.Place.Name} · {State.Place.TimeZoneId}"),
+            Label($"{State.Place.Name} · {State.Place.TimeZoneId}"), locationMode,
             Button(T("Skift sted", "Change location"), OpenPlaces)));
 
         var language = new UISegmentedControl(new[] { "Dansk", "English" }) { SelectedSegment = State.English ? 1 : 0 };
@@ -64,6 +69,19 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
                 T("https://salahtimes.dk/privatliv#iphone", "https://salahtimes.dk/en/privatliv#iphone"))),
             Button(T("Steddata fra GeoNames", "Place data from GeoNames"), () => OpenLink("https://www.geonames.org/")),
             Button("CC BY 4.0", () => OpenLink("https://creativecommons.org/licenses/by/4.0/"))));
+    }
+
+    private void UpdateLocationMode()
+    {
+        var location = State.Location;
+        locationMode.Text = location.Status switch
+        {
+            LocationStatus.Denied or LocationStatus.Unavailable or LocationStatus.NoCity => location.StatusText,
+            LocationStatus.Approximate when location.Suggestion is { } city =>
+                T($"Åbn Skift sted for at bekræfte {city.Name}.", $"Open Change location to confirm {city.Name}."),
+            _ => location.Enabled ? T("Automatisk placering er slået til.", "Automatic location is on.")
+                : T("Automatisk placering er slået fra.", "Automatic location is off.")
+        };
     }
 
     private UIStackView ReminderRow(string title, bool early)

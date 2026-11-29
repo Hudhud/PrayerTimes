@@ -20,6 +20,7 @@ public sealed class AppDelegate : UIApplicationDelegate
 public sealed class SceneDelegate : UIWindowSceneDelegate
 {
     private PrayerReminders? reminders;
+    private DeviceLocation? location;
     public override UIWindow? Window { get; set; }
 
     public override void WillConnect(UIScene scene, UISceneSession session, UISceneConnectionOptions connectionOptions)
@@ -30,6 +31,7 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
         }
 
         var state = new PrayerAppState();
+        location = state.Location;
         reminders = new PrayerReminders(state);
         state.Changed += () => _ = reminders.RefreshAsync();
         Window = new UIWindow(windowScene) { RootViewController = new SalahTabs(state, reminders) };
@@ -38,9 +40,14 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
 
     public override void DidBecomeActive(UIScene scene)
     {
+        location?.RefreshOnActive();
         if (reminders is not null)
         {
             _ = reminders.RefreshAsync();
         }
     }
+
+    public override void DidEnterBackground(UIScene scene) => location?.Pause();
+
+    public override void DidDisconnect(UIScene scene) => location?.Pause();
 }
