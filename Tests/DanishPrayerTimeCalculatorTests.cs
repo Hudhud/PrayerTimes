@@ -1,7 +1,9 @@
 using System.Globalization;
 using Application.Calendars;
 using Calculation;
+using Domain.Models;
 using Xunit;
+using Xunit.Sdk;
 
 namespace PrayerTimes.Tests;
 
@@ -23,8 +25,13 @@ public sealed class DanishPrayerTimeCalculatorTests
         var days = Enumerable.Range(0, 365).Select(index => calculator.Calculate(first.AddDays(index),
             latitude, longitude)).ToArray();
 
-        Assert.All(days, day => Assert.True(PrayerDay.IsUsable(day), day.Date.ToString("yyyy-MM-dd")));
-        Assert.All(days, day => Assert.True(string.CompareOrdinal(day.AsrTime, day.AsrHanafiTime) < 0));
+        Assert.All(days, day =>
+        {
+            PrayerInstantAssertions.AssertValid(day);
+            var instants = day.Instants!;
+            Assert.True(instants.Asr < instants.AsrHanafi,
+                $"{day.Date:yyyy-MM-dd}: Danish standard Asr must be before Hanafi Asr.");
+        });
         Assert.Contains(days, day => day.FajrTimeUnavailable && day.IshaTimeUnavailable);
         Assert.Contains(days, day => day.FajrTimeUnavailable && !day.IshaTimeUnavailable);
         Assert.Contains(days, day => day.IshaDayOffset == 1 && !day.IshaTimeUnavailable);
@@ -42,9 +49,48 @@ public sealed class DanishPrayerTimeCalculatorTests
         for (var index = 0; index < 365; index++)
         {
             var date = first.AddDays(index);
-            Assert.True(PrayerDay.IsUsable(calculator.Calculate(date, latitude, longitude)),
-                date.ToString("yyyy-MM-dd"));
+            PrayerInstantAssertions.AssertValid(calculator.Calculate(date, latitude, longitude));
         }
+    }
+
+    [Fact]
+    public void TheSweepRejectsAsrBeforeDhuhrEvenWhenTheDisplayedTimeMatches()
+    {
+        var day = CalculateWithAsrRelativeToDhuhr(-120);
+
+        var failure = Assert.ThrowsAny<XunitException>(() => PrayerInstantAssertions.AssertValid(day));
+
+        Assert.Contains("Dhuhr must be at or before Asr", failure.Message);
+    }
+
+    [Fact]
+    public void TheSweepAcceptsPrayerInstantsRoundedToTheSameMinute()
+    {
+        var day = CalculateWithAsrRelativeToDhuhr(0);
+
+        PrayerInstantAssertions.AssertValid(day);
+    }
+
+    private DailyPrayerTimes CalculateWithAsrRelativeToDhuhr(int minutes)
+    {
+        var day = calculator.Calculate(new DateOnly(2026, 5, 6), 55.6759142, 12.5691285);
+        var instants = day.Instants!;
+        var asr = instants.Dhuhr!.Value.AddMinutes(minutes);
+        return new DailyPrayerTimes
+        {
+            Date = day.Date,
+            FajrTime = day.FajrTime,
+            SunriseTime = day.SunriseTime,
+            DhuhrTime = day.DhuhrTime,
+            AsrTime = asr.ToString("HH:mm", CultureInfo.InvariantCulture),
+            AsrHanafiTime = day.AsrHanafiTime,
+            MaghribTime = day.MaghribTime,
+            IshaTime = day.IshaTime,
+            FajrTimeUnavailable = day.FajrTimeUnavailable,
+            IshaTimeUnavailable = day.IshaTimeUnavailable,
+            IshaDayOffset = day.IshaDayOffset,
+            Instants = instants with { Asr = asr }
+        };
     }
 
     [Theory]
