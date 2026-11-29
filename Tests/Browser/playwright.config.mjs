@@ -4,7 +4,7 @@ const baseURL = process.env.TEST_BASE_URL ?? 'http://127.0.0.1:5218';
 
 export default defineConfig({
     testDir: '.',
-    testMatch: 'timetable.spec.mjs',
+    testMatch: '*.spec.mjs',
     use: { baseURL },
     projects: [
         {
@@ -27,7 +27,12 @@ export default defineConfig({
     webServer: process.env.TEST_BASE_URL ? undefined : {
         command: `${process.env.TEST_DOTNET ?? 'dotnet'} bin/Release/net10.0/Web.dll`,
         cwd: '../../Web',
-        env: { ASPNETCORE_URLS: baseURL, ASPNETCORE_ENVIRONMENT: 'Development' },
+        env: {
+            ASPNETCORE_URLS: baseURL,
+            ASPNETCORE_ENVIRONMENT: 'Development',
+            Analytics__Enabled: 'true',
+            Analytics__MeasurementId: 'G-TEST000000'
+        },
         url: baseURL,
         reuseExistingServer: !process.env.CI,
         timeout: 30000

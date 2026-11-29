@@ -10,6 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#101e1c" />
+    <meta name="referrer" content="no-referrer" />
     <title>@ViewData["Title"] · Salah Times</title>
     @if (!offlinePlan)
     {
@@ -17,22 +18,38 @@
     }
     <link rel="icon" href="~/icons/favicon.svg" type="image/svg+xml" sizes="any" asp-append-version="@(!offlinePlan)" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="@(!offlinePlan)" />
-    @if (!offlinePlan && statistics == "yes")
+    @if (!offlinePlan && statistics == "yes" && SiteConfiguration.GetValue<bool>("Analytics:Enabled"))
     {
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-03RLGPN608"></script>
+        var measurementId = SiteConfiguration["Analytics:MeasurementId"] ?? "G-03RLGPN608";
+        var (measurementPath, measurementTitle) = ViewContext.RouteData.Values["action"] switch
+        {
+            nameof(HomeController.Index) or nameof(HomeController.City) => ("/timetable", "Timetable"),
+            nameof(HomeController.Places) => ("/place-search", "Place search"),
+            nameof(HomeController.Settings) => ("/settings", "Settings"),
+            nameof(HomeController.Method) => ("/methodology", "Methodology"),
+            nameof(HomeController.Privacy) => ("/privacy", "Privacy"),
+            nameof(HomeController.Correction) => ("/correction", "Report a correction"),
+            _ => ("/other", "Salah Times")
+        };
         <script>
             window.dataLayer = window.dataLayer || [];
             function gtag() { dataLayer.push(arguments); }
             gtag('js', new Date());
-            gtag('config', 'G-03RLGPN608', {
+            gtag('config', @Json.Serialize(measurementId), {
                 cookie_domain: 'none',
                 cookie_expires: 15552000,
                 cookie_update: false,
-                page_location: window.location.origin + window.location.pathname,
+                page_location: window.location.origin + '@measurementPath',
+                page_title: '@measurementTitle',
+                page_referrer: window.location.origin + '/',
+                ignore_referrer: true,
+                send_page_view: false,
                 allow_google_signals: false,
                 allow_ad_personalization_signals: false
             });
+            gtag('event', 'page_view', { send_to: @Json.Serialize(measurementId) });
         </script>
+        <script async referrerpolicy="no-referrer" src="https://www.googletagmanager.com/gtag/js?id=@Uri.EscapeDataString(measurementId)"></script>
     }
     @if (!offlinePlan)
     {

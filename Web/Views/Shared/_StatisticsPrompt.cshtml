@@ -4,7 +4,7 @@
     var currentUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
 }
 
-@if (statistics is not ("yes" or "no"))
+@if (statistics is not ("yes" or "no") && SiteConfiguration.GetValue<bool>("Analytics:Enabled"))
 {
     <section class="notice statistics" aria-labelledby="statistics-title">
         <div>
