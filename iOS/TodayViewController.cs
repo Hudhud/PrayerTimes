@@ -1,4 +1,5 @@
 using Application.Calendars;
+using Calculation;
 using CoreGraphics;
 using Foundation;
 using UIKit;
@@ -21,6 +22,7 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
     private int gridColumns;
     private int spokenMinutes = -1;
     private DateTimeOffset refreshAt;
+    private DateTimeOffset lastObserved;
     private PrayerEvent? next;
     private NSTimer? timer;
 
@@ -28,7 +30,7 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
     {
         base.ViewWillAppear(animated);
         Refresh();
-        timer ??= NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromSeconds(1), _ => Tick());
+        timer ??= NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromSeconds(1), _ => UpdateClock());
     }
 
     public override void ViewDidDisappear(bool animated)
@@ -99,6 +101,7 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         var (current, upcoming, refresh) = State.Schedule.Status(now, State.Hanafi);
         next = upcoming;
         refreshAt = refresh;
+        lastObserved = now;
         var date = DateOnly.FromDateTime(now.Date);
         dateLabel.Text = DateText(date);
         var heading = T("Næste bøn", "Next prayer");
@@ -233,15 +236,16 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
         gridColumns = columns;
     }
 
-    private void Tick()
+    internal void UpdateClock()
     {
         var now = State.Now;
-        if (now >= refreshAt)
+        if (LocalPrayerSchedule.ShouldRefreshStatus(now, lastObserved, refreshAt))
         {
             UpdateSchedule(now);
         }
         else
         {
+            lastObserved = now;
             UpdateCountdown(now);
         }
     }

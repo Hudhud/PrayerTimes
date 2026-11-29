@@ -41,6 +41,11 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
 
     public override void DidBecomeActive(UIScene scene)
     {
+        if (Window?.RootViewController is SalahTabs
+            { SelectedViewController: UINavigationController { VisibleViewController: TodayViewController today } })
+        {
+            today.UpdateClock();
+        }
         if (prayerState is { } state)
         {
             state.Location.RefreshOnActive();

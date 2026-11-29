@@ -11,6 +11,9 @@ public sealed class LocalPrayerSchedule(PrayerCity place, TwilightAngles? angles
     private readonly double latitude = double.Parse(place.Latitude, CultureInfo.InvariantCulture);
     private readonly double longitude = double.Parse(place.Longitude, CultureInfo.InvariantCulture);
 
+    public static bool ShouldRefreshStatus(DateTimeOffset now, DateTimeOffset lastObserved, DateTimeOffset refreshAt) =>
+        now < lastObserved || now >= refreshAt;
+
     public DailyPrayerTimes Day(DateOnly date)
     {
         if (!days.TryGetValue(date, out var day))

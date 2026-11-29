@@ -296,9 +296,13 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         }
         else if (screen == Screen.Today && HasSelectedPlace)
         {
-            if (now >= refreshPrayerAt)
+            if (LocalPrayerSchedule.ShouldRefreshStatus(now, lastTodayClock, refreshPrayerAt))
             {
                 RefreshTodayTimes(now);
+            }
+            else
+            {
+                lastTodayClock = now;
             }
             RenderCountdown(now);
         }

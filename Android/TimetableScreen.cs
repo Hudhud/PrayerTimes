@@ -19,6 +19,7 @@ public sealed partial class MainActivity
     private LinearLayout todayTimes = null!;
     private PrayerEvent? nextPrayer;
     private DateTimeOffset refreshPrayerAt;
+    private DateTimeOffset lastTodayClock;
 
     private Button? openDateButton;
     private LinearLayout? openDatePanel;
@@ -95,6 +96,7 @@ public sealed partial class MainActivity
         var (current, next, refreshAt) = schedule.Status(now, hanafi);
         nextPrayer = next;
         refreshPrayerAt = refreshAt;
+        lastTodayClock = now;
         nextName.Text = nextPrayer is null ? T("Næste bønnetid er ikke tilgængelig", "Next prayer time unavailable")
             : nextPrayer.StartsAt?.Date > now.Date ? T($"{nextPrayer.Name} i morgen", $"{nextPrayer.Name} tomorrow") : nextPrayer.Name;
         nextName.TextSize = nextPrayer is null ? 18 : 29;
