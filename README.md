@@ -34,6 +34,8 @@ The deployment publishes a self-contained Windows x86 build for the ASP.NET Core
 
 After deployment, CI opens the public site and verifies the prayer times, postcode picker and calculation method. To roll back one release, revert its squash commit through a pull request so verification and deployment run again. A revert leaves the public place URLs and preference cookies usable by the earlier local release.
 
+Use the [mobile beta release guide](docs/mobile-beta-releases.md) to set up GitHub Actions for Google Play Internal testing and TestFlight.
+
 ## Evaluate local prayer-time calculations
 
 Astronomy Engine powers the shared calculation in `Calculation`. The Android app runs it on the device and the website runs it on the server. The calculator places Dhuhr after the solar disk clears the meridian. Both Asr conventions use apparent solar altitudes for the reference shadow at noon and the afternoon shadow. Fajr and Isha use configurable twilight angles. The Danish default is 18° and 17°. The shared calculation supplies a small set of country defaults, with 18° and 17° as the general fallback. If a solar event is absent on a bright night or polar day, its time is left blank and reminders are skipped for that event. Calculated times round up to the next whole minute when they include fractional minutes.

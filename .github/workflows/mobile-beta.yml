@@ -1,0 +1,67 @@
+name: Release mobile beta
+run-name: Release mobile beta (${{ inputs.platform }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Beta destination
+        type: choice
+        required: true
+        default: both
+        options: [both, android, ios]
+      android_build_number:
+        description: Android version code for Google Play Internal testing
+        type: string
+      ios_build_number:
+        description: iOS build number for TestFlight
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate the branch and build numbers
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          ANDROID_BUILD: ${{ inputs.android_build_number }}
+          IOS_BUILD: ${{ inputs.ios_build_number }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/master ]]; then
+            echo '::error::Run this workflow from master.'
+            exit 1
+          fi
+          case "$PLATFORM" in
+            android|ios|both) ;;
+            *) echo '::error::Select android, ios, or both.'; exit 1 ;;
+          esac
+          if [[ "$PLATFORM" == android || "$PLATFORM" == both ]]; then
+            if [[ ! "$ANDROID_BUILD" =~ ^[1-9][0-9]{0,9}$ ]] || (( ANDROID_BUILD > 2100000000 )); then
+              echo '::error::Enter an Android version code from 1 to 2100000000.'
+              exit 1
+            fi
+          fi
+          if [[ "$PLATFORM" == ios || "$PLATFORM" == both ]]; then
+            if [[ ! "$IOS_BUILD" =~ ^[1-9][0-9]*$ ]]; then
+              echo '::error::Enter a positive integer iOS build number.'
+              exit 1
+            fi
+          fi
+
+  android:
+    needs: validate
+    if: inputs.platform == 'android' || inputs.platform == 'both'
+    uses: ./.github/workflows/upload-android-beta.yml
+    with:
+      build_number: ${{ inputs.android_build_number }}
+
+  ios:
+    needs: validate
+    if: inputs.platform == 'ios' || inputs.platform == 'both'
+    uses: ./.github/workflows/upload-ios-beta.yml
+    with:
+      build_number: ${{ inputs.ios_build_number }}
