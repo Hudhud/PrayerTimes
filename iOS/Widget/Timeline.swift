@@ -29,30 +29,26 @@ struct PrayerEntry {
     let english: Bool
     let moment: PrayerMoment?
     let timeZone: TimeZone?
+    let validUntil: Date?
 
-    var asOfLabel: String? {
-        guard moment != nil else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: english ? "en_GB" : "da_DK")
-        formatter.timeZone = timeZone ?? TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = english ? "dd/MM/yyyy HH:mm" : "dd.MM.yyyy HH:mm"
-        let prefix = english ? "As of" : "Pr."
-        let suffix = timeZone == nil ? " UTC" : ""
-        return "\(prefix) \(formatter.string(from: date))\(suffix)"
+    func forDisplay(at renderDate: Date) -> PrayerEntry {
+        guard let validUntil, renderDate >= validUntil else { return self }
+        return PrayerEntry(date: date, city: city, english: english, moment: nil, timeZone: timeZone, validUntil: nil)
     }
 
-    var nextPrayer: NextPrayer? {
-        guard let next = moment?.next, next.starts > date.timeIntervalSince1970 else {
-            return nil
-        }
-        return next
+    var nextCountdown: (prayer: NextPrayer, interval: ClosedRange<Date>)? {
+        guard let moment, let next = moment.next, moment.at <= date.timeIntervalSince1970,
+              next.starts > date.timeIntervalSince1970 else { return nil }
+        let start = Date(timeIntervalSince1970: moment.at)
+        let due = Date(timeIntervalSince1970: next.starts)
+        return (next, start...due)
     }
 
     var nextDayLabel: String? {
-        guard let timeZone, let next = nextPrayer else { return nil }
+        guard let timeZone, let countdown = nextCountdown else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let due = Date(timeIntervalSince1970: next.starts)
+        let due = countdown.interval.upperBound
         guard !calendar.isDate(due, inSameDayAs: date) else { return nil }
         return english ? "Tomorrow" : "I morgen"
     }
@@ -67,17 +63,27 @@ struct WidgetSnapshot: Decodable {
 
     func entries(from now: Date) -> [PrayerEntry] {
         let timeZone = timeZoneId.flatMap(TimeZone.init(identifier:))
-        func entry(_ date: Date, _ moment: PrayerMoment?) -> PrayerEntry {
-            PrayerEntry(date: date, city: city, english: english, moment: moment, timeZone: timeZone)
+        func entry(_ date: Date, _ moment: PrayerMoment?, until end: Date? = nil) -> PrayerEntry {
+            let prayerStart = moment?.next.map { Date(timeIntervalSince1970: $0.starts) }
+            let validUntil = [end, prayerStart].compactMap { $0 }.min()
+            return PrayerEntry(date: date, city: city, english: english, moment: moment,
+                               timeZone: timeZone, validUntil: validUntil)
         }
         let current = now.timeIntervalSince1970
         guard current < expires else { return [entry(now, nil)] }
 
-        var result = [entry(now, moments.last { $0.at <= current })]
-        for moment in moments where current < moment.at && moment.at < expires {
-            result.append(entry(Date(timeIntervalSince1970: moment.at), moment))
+        var result: [PrayerEntry] = []
+        var start = now
+        var active = moments.last { $0.at <= current }
+        for upcoming in moments where current < upcoming.at && upcoming.at < expires {
+            let boundary = Date(timeIntervalSince1970: upcoming.at)
+            result.append(entry(start, active, until: boundary))
+            start = boundary
+            active = upcoming
         }
-        result.append(entry(Date(timeIntervalSince1970: expires), nil))
+        let expiry = Date(timeIntervalSince1970: expires)
+        result.append(entry(start, active, until: expiry))
+        result.append(entry(expiry, nil))
         return result
     }
 }
