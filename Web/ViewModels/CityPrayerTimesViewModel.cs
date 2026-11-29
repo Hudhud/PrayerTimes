@@ -47,13 +47,16 @@ public sealed record CalendarViewModel(
     DateOnly? SelectedDate,
     IReadOnlyList<DailyPrayerTimes> Days,
     bool Hanafi,
-    TwilightAngles Angles)
+    TwilightAngles Angles,
+    string? PlaceArea,
+    CalendarNavigation Navigation)
 {
     public static readonly DateOnly MonthLimit = new(9999, 12, 1);
     public DateOnly NextMonth => Month.AddMonths(1);
     public DateOnly? PreviousMonth => Month == DateOnly.MinValue ? null : Month.AddMonths(-1);
     public bool HasBrightNightTimes =>
         Days.Any(day => day.HasUnavailableTimes);
+    public string PlaceLabel => PlaceArea is null ? City.Name : $"{City.Name} · {PlaceArea}";
 
     public static string MonthParameter(DateOnly date) => date.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     public static string DayParameter(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

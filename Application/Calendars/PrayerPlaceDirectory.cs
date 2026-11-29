@@ -22,6 +22,7 @@ public sealed record PrayerPlace(string Id, string Name, string Area, double Lat
 public sealed class PrayerPlaceDirectory
 {
     private readonly Dictionary<string, PrayerPlace> places;
+    private readonly HashSet<string> ambiguousDanishLabels;
     private static readonly StringComparer DanishComparer = StringComparer.Create(CultureInfo.GetCultureInfo("da-DK"), true);
     private readonly (PrayerPlace Place, string Label, string FoldedLabel, string Area, string? Alternate)[] searchable;
 
@@ -47,16 +48,29 @@ public sealed class PrayerPlaceDirectory
             locations = [.. locations, .. cities];
         }
         places = locations.ToDictionary(place => place.Id, StringComparer.OrdinalIgnoreCase);
+        ambiguousDanishLabels = locations
+            .Where(place => place.CountryCode == "DK")
+            .GroupBy(place => place.Label, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Skip(1).Any())
+            .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         searchable = locations.Select(place => (place, Normalize(place.Label), Fold(place.Label), Fold(place.Area),
             place.AlternateName is { } name ? Fold(name) : null)).ToArray();
     }
 
-    public PrayerCity? Find(string? slug)
+    public PrayerCity? Find(string? slug) => PrayerCities.Find(slug) ?? FindPlace(slug)?.ToPrayerCity();
+
+    private PrayerPlace? FindPlace(string? slug) =>
+        slug is not null && places.TryGetValue(slug, out var place) ? place : null;
+
+    public string? DisplayArea(string slug)
     {
-        var established = PrayerCities.Find(slug);
-        return established ?? (slug is not null && places.TryGetValue(slug, out var place)
-            ? place.ToPrayerCity()
-            : null);
+        var place = FindPlace(slug);
+        if (place is null || string.IsNullOrWhiteSpace(place.Area) || place.Area == place.Name ||
+            (place.CountryCode == "DK" && !ambiguousDanishLabels.Contains(place.Label)))
+        {
+            return null;
+        }
+        return place.Area;
     }
 
     public PrayerCity? FindNearestCity(double latitude, double longitude)

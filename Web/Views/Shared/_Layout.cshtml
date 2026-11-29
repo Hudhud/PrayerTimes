@@ -1,4 +1,5 @@
 @using Web.Controllers
+@using Web.ViewModels
 @{
     var statistics = Context.Request.Cookies[HomeController.AnalyticsCookie];
     var offlinePlan = ViewData["OfflinePlan"] is true;
@@ -67,7 +68,8 @@
                 <a class="header-link" asp-route="@SettingsRoute"
                    aria-current='@(ViewData["SettingsPage"] is true ? "page" : null)'>@T("Indstillinger", "Settings")</a>
                 <a class="header-link" asp-action="Language" asp-controller="Home" asp-route-language="@T("en", "da")"
-                   asp-route-returnUrl="@SwitchTarget(Context.Request)" lang="@T("en", "da")">@T("English", "Dansk")</a>
+                   asp-route-returnUrl="@SwitchTarget(Context.Request, ViewData["CalendarNavigation"] as CalendarNavigation)"
+                   lang="@T("en", "da")" data-language-switch>@T("English", "Dansk")</a>
             </nav>
         </div>
     </header>

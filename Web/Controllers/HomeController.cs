@@ -85,7 +85,7 @@ public sealed class HomeController(
     }
 
     [HttpGet("/steder")]
-    public IActionResult Places(string? q, bool settings)
+    public IActionResult Places(string? q, bool settings, string? month, string? week, string? anchor)
     {
         var query = q?.Trim() ?? string.Empty;
         if (query.Length > 80)
@@ -94,9 +94,13 @@ public sealed class HomeController(
         }
 
         var search = SearchPlaces(query);
+        var calendar = settings ? null : CalendarNavigation.Read(month, week, anchor);
         return !search.IsSpellingSuggestion && search.Results.Count == 1
-            ? RedirectToRoute("City", new { city = search.Results[0].Id, settings = settings ? true : (bool?)null })
-            : View(search with { ReturnToSettings = settings });
+            ? RedirectToRoute("City", new {
+                city = search.Results[0].Id, settings = settings ? true : (bool?)null,
+                month = calendar?.Month, week = calendar?.Week
+            }, calendar?.Anchor)
+            : View(search with { ReturnToSettings = settings, Calendar = calendar });
     }
 
     [HttpGet("/steder/forslag")]
@@ -259,10 +263,10 @@ public sealed class HomeController(
         var monthEnd = monthStart.AddMonths(1);
         DateOnly? selectedDate = today >= monthStart && today < monthEnd ? today : null;
         // Open the date from links shared before the switch to a monthly calendar.
-        if (week is not null and not "i-dag")
+        var hasExplicitDate = week is not null and not "i-dag";
+        if (hasExplicitDate)
         {
-            if (!DateOnly.TryParseExact(week, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                || date < monthStart || date >= monthEnd)
+            if (!CalendarNavigation.TryReadDay(week, monthStart, out var date))
             {
                 return BadRequest();
             }
@@ -273,7 +277,9 @@ public sealed class HomeController(
         var twilight = SavedAngles(city);
         var monthRows = await LoadCalendarDaysAsync(city, monthStart, monthEnd, hanafi, twilight, cancellationToken);
         var daily = await LoadTodayAsync(city, now, hanafi, twilight, cancellationToken);
-        var calendar = new CalendarViewModel(city, today, monthStart, selectedDate, monthRows, hanafi, twilight);
+        var navigation = CalendarNavigation.Read(month ?? (hasExplicitDate ? CalendarViewModel.MonthParameter(monthStart) : null), week);
+        var calendar = new CalendarViewModel(city, today, monthStart, selectedDate, monthRows, hanafi, twilight,
+            places.DisplayArea(city.Slug), navigation);
         return View("Index", new CityPrayerTimesViewModel(daily, calendar, isDefaultPlace));
     }
 
@@ -285,9 +291,7 @@ public sealed class HomeController(
             return true;
         }
 
-        month = default;
-        return value.Length == 7 && DateOnly.TryParseExact($"{value}-01", "yyyy-MM-dd", CultureInfo.InvariantCulture,
-            DateTimeStyles.None, out month) && month < CalendarViewModel.MonthLimit;
+        return CalendarNavigation.TryReadMonth(value, out month);
     }
 
     private async Task<IReadOnlyList<DailyPrayerTimes>> LoadCalendarDaysAsync(PrayerCity city, DateOnly from, DateOnly until, bool hanafi,

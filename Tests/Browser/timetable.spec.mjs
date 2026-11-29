@@ -717,7 +717,11 @@ test('a saved seven-day plan can be reopened without a connection', async ({ pag
         const angles = page.getByRole('region', { name: 'Beregning', exact: true });
         await angles.getByLabel('Fajr (°)').fill('5,5');
         await angles.getByLabel('Isha (°)').fill('6,5');
-        await angles.getByRole('button', { name: 'Gem vinkler' }).click();
+        await Promise.all([
+            page.waitForResponse(response => response.url() === `${origin}/indstillinger` &&
+                response.request().redirectedFrom()?.method() === 'POST'),
+            angles.getByRole('button', { name: 'Gem vinkler' }).click()
+        ]);
         await page.goto(`${origin}/aarhus`);
         const current = page.locator('.today');
         const now = await current.getAttribute('data-today');
@@ -780,6 +784,129 @@ test('worldwide search opens a local timetable in either language', async ({ pag
     const response = await page.request.get(refresh);
     expect(response.ok()).toBeTruthy();
     expect(await response.text()).toContain('Next prayer');
+});
+
+test('both Londons stay distinguishable as a selected day moves across places and languages', async ({ page, isMobile }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'geolocation', {
+            value: { getCurrentPosition: (success, failure) => failure({ code: 1 }) }
+        });
+    });
+    async function checkMobilePlace(label) {
+        for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 760 });
+            await expect(page.locator('.calendar-place')).toHaveText(label);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        }
+    }
+    if (isMobile) {
+        await page.setViewportSize({ width: 320, height: 760 });
+    }
+    const day = '2026-02-14';
+    const selection = `month=2026-02&week=${day}#calendar-selection`;
+    await page.goto(`/city-2643743?${selection}`);
+    await expect(page.getByRole('heading', { level: 1, name: /London England, United Kingdom/ })).toBeVisible();
+    await expect(page.locator('[data-current-place]')).toHaveAttribute('data-time-zone', 'Europe/London');
+    if (isMobile) {
+        await checkMobilePlace('London · England, United Kingdom');
+    }
+
+    await page.getByRole('link', { name: 'English', exact: true }).click();
+    await expect(page).toHaveURL(`/en/city-2643743?${selection}`);
+    const target = date => page.locator(isMobile ? `details[data-calendar-date="${date}"] summary` : `tr[data-calendar-date="${date}"]`);
+    await expect(target(day)).toBeFocused();
+    await expect(target(day)).toBeInViewport();
+
+    const chosen = isMobile ? '2026-02-15' : day;
+    if (isMobile) {
+        await target(chosen).click();
+        await expect(page.locator(`details[data-calendar-date="${chosen}"]`)).toHaveAttribute('open', '');
+    }
+    await page.getByRole('button', { name: 'Change location', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Use my location', exact: true }).click();
+    await expect(page.getByText(/Your browser does not allow location access/)).toBeVisible();
+    await page.getByRole('combobox', { name: 'City or Danish postcode' }).fill('London');
+    await page.getByRole('option', { name: /London Ontario, Canada/ }).click();
+    await expect(page).toHaveURL(`/en/city-6058560?month=2026-02&week=${chosen}#calendar-selection`);
+    await expect(page.getByRole('heading', { level: 1, name: /London Ontario, Canada/ })).toBeVisible();
+    await expect(page.locator('[data-current-place]')).toHaveAttribute('data-time-zone', 'America/Toronto');
+    await expect(target(chosen)).toBeFocused();
+    if (isMobile) {
+        await checkMobilePlace('London · Ontario, Canada');
+    }
+});
+
+test('automatic place changes keep a historical date and ignore unrelated URL parameters', async ({ page, isMobile }) => {
+    await page.addInitScript(() => {
+        if (location.pathname === '/en/aarhus') {
+            localStorage.setItem('salahtimes-auto-location', JSON.stringify({ placeId: 'aarhus', checkedAt: 0 }));
+        }
+        Object.defineProperty(navigator, 'geolocation', {
+            value: { getCurrentPosition: success => success({
+                coords: { latitude: 35.6895, longitude: 139.69171, accuracy: 30 }
+            }) }
+        });
+        Object.defineProperty(navigator, 'permissions', {
+            value: { query: async () => ({ state: 'granted' }) }
+        });
+    });
+    const date = '2026-02-14';
+    await page.goto(`/en/aarhus?month=2026-02&week=${date}&unrelated=1#calendar-selection`);
+    await expect(page).toHaveURL(`/en/city-1850147?month=2026-02&week=${date}#calendar-selection`);
+    await expect(page.locator('[data-current-place]')).toHaveAttribute('data-time-zone', 'Asia/Tokyo');
+    await expect(page.locator(isMobile ? `details[data-calendar-date="${date}"] summary` : `tr[data-calendar-date="${date}"]`)).toBeFocused();
+});
+
+test('Danish names that also need disambiguation show the selected municipality', async ({ page }) => {
+    for (const [id, municipality] of [
+        ['sted-2625056', 'Silkeborg Kommune'],
+        ['sted-2625057', 'Faaborg-Midtfyn Kommune']
+    ]) {
+        await page.goto(`/${id}`);
+        await expect(page.getByRole('heading', { level: 1, name: `Bønnetider i Abildskov ${municipality}` })).toBeVisible();
+    }
+});
+
+test('the no-JavaScript place and language links keep a valid calendar selection', async ({ browser, baseURL, isMobile }) => {
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: isMobile ? 320 : 1100, height: 720 } });
+    try {
+        const page = await context.newPage();
+        const selection = 'month=2026-02&week=2026-02-14#calendar-selection';
+        await page.goto(`/koebenhavn?${selection}`);
+        await page.getByRole('link', { name: 'Skift sted', exact: true }).click();
+        await page.getByRole('searchbox', { name: 'By eller postnummer' }).fill('6700');
+        await page.getByRole('button', { name: 'Søg', exact: true }).click();
+        await expect(page).toHaveURL(`/post-6700?${selection}`);
+        await expect(page.locator('#calendar-selection')).toHaveCount(1);
+        await expect(page.locator('details[data-calendar-date="2026-02-14"]')).toHaveAttribute('open', /^(?:open)?$/);
+
+        await page.getByRole('link', { name: 'English', exact: true }).click();
+        await expect(page).toHaveURL(`/en/post-6700?${selection}`);
+        await expect(page.locator('#calendar-selection')).toHaveCount(1);
+        await page.getByRole('link', { name: 'Change location', exact: true }).click();
+        await page.getByRole('searchbox', { name: 'City or Danish postcode' }).fill('London');
+        await page.getByRole('button', { name: 'Search', exact: true }).click();
+        await page.getByRole('link', { name: 'London Ontario, Canada' }).click();
+        await expect(page).toHaveURL(`/en/city-6058560?${selection}`);
+    } finally {
+        await context.close();
+    }
+});
+
+test('place navigation drops invalid calendar dates and unsupported fragments', async ({ request }) => {
+    const invalidMonth = await request.get('/steder?q=6700&month=9999-12&week=9999-12-01&anchor=unrelated', { maxRedirects: 0 });
+    expect(invalidMonth.headers().location).toBe('/post-6700');
+    const invalidDay = await request.get('/steder?q=6700&month=2026-02&week=2026-02-30&anchor=calendar-selection', { maxRedirects: 0 });
+    expect(invalidDay.headers().location).toBe('/post-6700?month=2026-02#month-title');
+    const settings = await request.get('/steder?q=6700&month=2026-02&week=2026-02-14&settings=true', { maxRedirects: 0 });
+    expect(settings.headers().location).toBe('/post-6700?settings=True');
+});
+
+test('language changes keep the month heading anchor when it was chosen', async ({ page }) => {
+    await page.goto('/odense?month=2026-02&week=2026-02-14#month-title');
+    await page.getByRole('link', { name: 'English', exact: true }).click();
+    await expect(page).toHaveURL('/en/odense?month=2026-02&week=2026-02-14#month-title');
+    await expect(page.getByRole('heading', { name: 'February 2026' })).toBeInViewport();
 });
 
 test('the timetable stays current until midnight at the selected location', async ({ page }) => {
