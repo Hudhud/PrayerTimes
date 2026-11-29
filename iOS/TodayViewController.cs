@@ -222,8 +222,10 @@ internal sealed class TodayViewController(PrayerAppState state) : PrayerViewCont
             return;
         }
         var left = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling((start - now).TotalSeconds)));
-        var value = string.Create(State.Culture, $"{(int)left.TotalHours:00}:{left.Minutes:00}:{left.Seconds:00}");
-        countdown.Text = T($"Om {value}", $"In {value}");
+        var hours = (int)left.TotalHours;
+        countdown.Text = State.English
+            ? string.Create(State.Culture, $"In {hours} h {left.Minutes} min {left.Seconds} s")
+            : string.Create(State.Culture, $"Om {hours} t {left.Minutes} min {left.Seconds} sek");
         var minutes = (int)Math.Ceiling(left.TotalMinutes);
         if (minutes != spokenMinutes)
         {
