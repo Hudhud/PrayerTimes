@@ -110,6 +110,13 @@ if (timetable) {
     const refreshMessage = refreshError.querySelector('[data-prayer-refresh-message]');
     const retry = refreshError.querySelector('[data-prayer-retry]');
     const correctionLink = document.querySelector('[data-correction-link]');
+    const countdownPreference = 'salahtimes-hide-countdown';
+    let countdownHidden = false;
+    try {
+        countdownHidden = localStorage.getItem(countdownPreference) === 'true';
+    } catch {
+        // The countdown can still be hidden when storage is unavailable.
+    }
     let localDate;
     try {
         localDate = new Intl.DateTimeFormat('sv-SE', {
@@ -171,12 +178,22 @@ if (timetable) {
         }
 
         const remaining = Date.parse(card.querySelector('time')?.dateTime) - timetableNow();
-        if (!Number.isFinite(remaining)) {
-            countdown.hidden = true;
+        const hasTime = Number.isFinite(remaining);
+        const toggle = card.querySelector('[data-countdown-toggle]');
+        if (toggle) {
+            toggle.hidden = !hasTime;
+            const label = countdownHidden
+                ? text("Vis nedtælling", "Show countdown")
+                : text("Skjul nedtælling", "Hide countdown");
+            if (toggle.textContent !== label) {
+                toggle.textContent = label;
+            }
+        }
+        countdown.hidden = !hasTime || countdownHidden;
+        if (countdown.hidden) {
             return;
         }
 
-        countdown.hidden = false;
         if (remaining <= 0) {
             countdown.textContent = text("Tiden er inde", "It’s time");
             return;
@@ -288,6 +305,7 @@ if (timetable) {
                 correctionLink.href = incoming.dataset.correctionUrl;
             }
 
+            const countdownFocused = document.activeElement.matches('[data-countdown-toggle]');
             timetable.replaceWith(incoming);
             timetable = incoming;
             serverTimeAtAnchor = incomingAnchor;
@@ -297,6 +315,10 @@ if (timetable) {
             }
             refreshError.hidden = true;
             updateDisplayedDate();
+            if (countdownFocused) {
+                const toggle = next.querySelector('[data-countdown-toggle]:not([hidden])');
+                (toggle ?? next.querySelector('h2')).focus({ preventScroll: true });
+            }
             scheduleFromTimetable();
         } catch {
             refreshError.hidden = false;
@@ -309,6 +331,19 @@ if (timetable) {
         }
     }
 
+    timetable.parentElement.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-countdown-toggle]');
+        if (!toggle) {
+            return;
+        }
+        countdownHidden = !countdownHidden;
+        try {
+            localStorage.setItem(countdownPreference, String(countdownHidden));
+        } catch {
+            // The current page still honors the preference.
+        }
+        updateCountdown(toggle.closest('[data-next-prayer]'));
+    });
     retry.addEventListener('click', event => {
         event.preventDefault();
         refreshTimetable();

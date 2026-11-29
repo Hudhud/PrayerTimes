@@ -78,11 +78,77 @@ test('a spelling suggestion requires an explicit choice', async ({ page }) => {
     await search(page).fill('Købenahvn');
     const suggestions = page.getByRole('listbox', { name: 'Mente du?' });
     await expect(suggestions.getByRole('option', { name: /København/ }).first()).toBeVisible();
+    await expect(page.locator('.place-search-status')).toHaveText('Mente du?');
     await search(page).press('Enter');
     await expect(page).toHaveURL(/\/steder\?q=/);
     await expect(page.getByRole('heading', { name: 'Mente du?' })).toBeVisible();
     await page.getByRole('link', { name: 'København', exact: true }).click();
     await expect(page).toHaveURL(/\/koebenhavn$/);
+});
+
+test('English spelling suggestions are announced and can be corrected by keyboard', async ({ page }) => {
+    await page.goto('/en/');
+    await page.getByRole('button', { name: 'Change location' }).press('Enter');
+    const input = page.getByRole('combobox', { name: 'City or Danish postcode' });
+    await input.fill('Købenahvn');
+    const suggestions = page.getByRole('listbox', { name: 'Did you mean?' });
+    await expect(suggestions.getByRole('option', { name: /København/ }).first()).toBeVisible();
+    await expect(page.locator('.place-search-status')).toHaveText('Did you mean?');
+    await input.press('Escape');
+    await expect(suggestions).toBeHidden();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Købenahvn');
+    await input.fill('København');
+    const regularSuggestions = page.getByRole('listbox', { name: 'Suggested places' });
+    await expect(regularSuggestions.getByRole('option', { name: /^København(?: |$)/ }).first()).toBeVisible();
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', /^place-option-/);
+    await input.press('Enter');
+    await expect(page).toHaveURL(/\/en\/koebenhavn$/);
+});
+
+test('calculation and calendar fields have discernible boundaries and keyboard focus', async ({ page, browserName }) => {
+    async function checkBoundary(field) {
+        await expect(field).toBeVisible();
+        const ratios = await field.evaluate(element => {
+            const luminance = color => {
+                const [red, green, blue] = color.match(/[\d.]+/g).map(component => {
+                    const channel = Number(component) / 255;
+                    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+                });
+                return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+            };
+            const style = getComputedStyle(element);
+            let parent = element.parentElement;
+            while (getComputedStyle(parent).backgroundColor === 'rgba(0, 0, 0, 0)') {
+                parent = parent.parentElement;
+            }
+            const border = luminance(style.borderTopColor);
+            return [style.backgroundColor, getComputedStyle(parent).backgroundColor].map(color => {
+                const adjacent = luminance(color);
+                return (Math.max(border, adjacent) + 0.05) / (Math.min(border, adjacent) + 0.05);
+            });
+        });
+        expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
+    }
+
+    await page.goto('/en/settings');
+    const angle = page.locator('.angle-fields input').first();
+    await checkBoundary(angle);
+    await page.goto('/en/koebenhavn');
+    await page.locator('.calendar-date-trigger').press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Choose date' });
+    for (const field of await dialog.locator('select, input').all()) {
+        await checkBoundary(field);
+    }
+    const month = dialog.getByLabel('Month');
+    await expect(month).toBeFocused();
+    await expect(month).toHaveCSS('outline-color', 'rgb(255, 218, 135)');
+    if (browserName === 'chromium') {
+        await page.emulateMedia({ forcedColors: 'active' });
+        await expect(month).toHaveCSS('outline-style', 'solid');
+        await expect(month).toHaveCSS('border-top-style', 'solid');
+    }
 });
 
 test('location opens and refreshes the nearby timetable, then respects a manual choice', async ({ page }) => {
@@ -437,13 +503,18 @@ test('live timetable refresh keeps the next prayer above today’s date and pres
     await expect(search(page)).toHaveValue('Viby');
 });
 
-test('the next prayer counts down to its server time despite browser clock changes', async ({ page }) => {
+async function checkCountdown(page, hidden = false) {
+    if (hidden) {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+    }
     await page.clock.install({ time: new Date('2026-11-29T14:59:00Z') });
     await page.clock.pauseAt(new Date('2026-11-29T15:00:00Z'));
 
     async function servePrayer(route, renderedAt, startsAt, name, localTime) {
         const response = await route.fetch();
-        const body = (await response.text())
+        const original = await response.text();
+        const toggle = original.match(/<button[^>]*data-countdown-toggle[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+        const body = original
             .replace(/data-today="[^"]+"/, 'data-today="2026-11-29"')
             .replace(/data-rendered-at="[^"]+"/, `data-rendered-at="${renderedAt}"`)
             .replace(/data-refresh-at="[^"]+"/, `data-refresh-at="${startsAt}"`)
@@ -455,6 +526,7 @@ test('the next prayer counts down to its server time despite browser clock chang
                             <span>${name}</span> <time datetime="${startsAt}">${localTime}</time>
                         </p>
                         <p class="next-countdown" data-prayer-countdown role="timer" aria-label="Tid til næste bøn" hidden></p>
+                        ${toggle}
                     </div>
                 </div>`);
         await route.fulfill({ response, body });
@@ -481,19 +553,55 @@ test('the next prayer counts down to its server time despite browser clock chang
     expect(timeBox.y).toBe(nameBox.y);
     expect(timeBox.x).toBeGreaterThan(nameBox.x + nameBox.width);
     expect(countdownBox.y).toBeGreaterThan(timeBox.y + timeBox.height);
+    const hide = page.getByRole('button', { name: 'Skjul nedtælling' });
+    const show = page.getByRole('button', { name: 'Vis nedtælling' });
+    if (hidden) {
+        await hide.press('Enter');
+        await expect(show).toBeFocused();
+        await expect(countdown).toBeHidden();
+        await expect(time).toHaveText('13:01');
+    }
     await page.clock.setSystemTime(new Date('2026-11-28T12:00:00Z'));
     await page.clock.fastForward(1000);
-    await expect(countdown).toHaveText('Om 1 min. 1 sek.');
+    await expect(page.locator('[data-prayer-countdown]')).toHaveText(hidden ? 'Om 1 min. 2 sek.' : 'Om 1 min. 1 sek.');
     await page.clock.fastForward(61000);
-    await expect(countdown).toHaveText('Tiden er inde');
+    if (!hidden) {
+        await expect(countdown).toHaveText('Tiden er inde');
+    }
     expect(refreshes).toBe(0);
     await page.clock.fastForward(1000);
+    if (hidden) {
+        await expect(time).toHaveText('14:05');
+        await expect(time).toBeVisible();
+        await expect(show).toBeFocused();
+        await expect(countdown).toBeHidden();
+        await show.press('Enter');
+        await expect(hide).toBeFocused();
+    }
     await expect(countdown).toHaveText('Om 1 t. 4 min. 0 sek.');
     await expect(page.locator('[data-prayer-announcement]')).toHaveText('Næste bøn Asr 14:05');
     expect(refreshes).toBe(1);
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await expect(countdown).toHaveText('Om 1 t. 3 min. 0 sek.');
     expect(refreshes).toBe(2);
+}
+
+test('the next prayer counts down to its server time despite browser clock changes', async ({ page }) => {
+    await checkCountdown(page);
+});
+
+test('the countdown can stay hidden across prayers and be shown again', async ({ page }) => {
+    await checkCountdown(page, true);
+});
+
+test('the countdown preference stays in effect on a new page in either language', async ({ page }) => {
+    await page.goto('/en/koebenhavn');
+    await page.getByRole('button', { name: 'Hide countdown' }).click();
+    await expect(page.getByRole('button', { name: 'Show countdown' })).toBeVisible();
+    await page.goto('/koebenhavn');
+    await expect(page.getByRole('button', { name: 'Vis nedtælling' })).toBeVisible();
+    await expect(page.getByRole('timer')).toBeHidden();
+    await expect(page.locator('.next-prayer-title time')).toBeVisible();
 });
 
 test('a 503 keeps today’s times and retry only accepts the selected Asr method', async ({ page }) => {
