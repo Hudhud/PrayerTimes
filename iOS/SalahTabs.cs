@@ -11,17 +11,38 @@ internal sealed class SalahTabs : UITabBarController
     public SalahTabs(PrayerAppState state, PrayerReminders reminders)
     {
         this.state = state;
+        OverrideUserInterfaceStyle = UIUserInterfaceStyle.Dark;
+        var tabAppearance = new UITabBarAppearance();
+        tabAppearance.ConfigureWithOpaqueBackground();
+        tabAppearance.BackgroundColor = PrayerTheme.Surface;
+        TabBar.StandardAppearance = tabAppearance;
+        TabBar.ScrollEdgeAppearance = tabAppearance;
+        TabBar.TintColor = PrayerTheme.Accent;
+        TabBar.UnselectedItemTintColor = PrayerTheme.Muted;
+
+        var navigationAppearance = new UINavigationBarAppearance();
+        navigationAppearance.ConfigureWithOpaqueBackground();
+        navigationAppearance.BackgroundColor = PrayerTheme.Background;
+        navigationAppearance.ShadowColor = UIColor.Clear;
         screens = [new TodayViewController(state), new CalendarViewController(state), new SettingsViewController(state, reminders)];
         tabs = screens.Select(screen => new UINavigationController(screen)).ToArray();
         var icons = new[] { "sun.max", "calendar", "gearshape" };
         for (var index = 0; index < tabs.Length; index++)
         {
+            var bar = tabs[index].NavigationBar;
+            bar.StandardAppearance = navigationAppearance;
+            bar.ScrollEdgeAppearance = navigationAppearance;
+            bar.CompactAppearance = navigationAppearance;
+            bar.TintColor = PrayerTheme.Accent;
             tabs[index].TabBarItem = new UITabBarItem("", UIImage.GetSystemImage(icons[index]), index);
         }
         ViewControllers = tabs;
+        View!.BackgroundColor = PrayerTheme.Background;
         Refresh();
         state.Changed += Refresh;
     }
+
+    public override UIStatusBarStyle PreferredStatusBarStyle() => UIStatusBarStyle.LightContent;
 
     private void Refresh()
     {
@@ -29,7 +50,8 @@ internal sealed class SalahTabs : UITabBarController
         for (var index = 0; index < screens.Length; index++)
         {
             screens[index].Title = titles[index];
-            tabs[index].TabBarItem.Title = titles[index];
+            tabs[index].TabBarItem.Title = index == 2 ? state.Text("Indstil", "Settings") : titles[index];
+            tabs[index].TabBarItem.AccessibilityLabel = titles[index];
             screens[index].Refresh();
         }
     }
