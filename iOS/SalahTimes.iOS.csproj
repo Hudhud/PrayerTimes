@@ -9,13 +9,23 @@
     <ApplicationTitle>Salah Times</ApplicationTitle>
     <ApplicationId>dk.salahtimes.ios</ApplicationId>
     <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationVersion>2</ApplicationVersion>
     <AppIcon>AppIcon</AppIcon>
+    <CodesignEntitlements>Widget/AppGroup.entitlements</CodesignEntitlements>
+    <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+    <WidgetBuildDir>$(MSBuildProjectDirectory)/obj/prayer-widget/$(Configuration)/$(RuntimeIdentifier)</WidgetBuildDir>
   </PropertyGroup>
   <ItemGroup>
+    <AdditionalAppExtensions Include="$(WidgetBuildDir)" Name="SalahWidget" BuildOutput="products"
+                             CodesignEntitlements="$(WidgetBuildDir)/widget.xcent" />
+    <NativeReference Include="$(WidgetBuildDir)/libSalahWidgetReload.a" Kind="Static" ForceLoad="true" Frameworks="WidgetKit" />
     <BundleResource Include="PrivacyInfo.xcprivacy" />
     <ProjectReference Include="../Calculation/Calculation.csproj" />
     <BundleResource Include="../Web/wwwroot/data/prayer-places.json" LogicalName="prayer-places.json" />
     <BundleResource Include="../Web/wwwroot/data/prayer-cities-world.json" LogicalName="prayer-cities-world.json" />
   </ItemGroup>
+  <Target Name="BuildPrayerWidget" BeforeTargets="PrepareForBuild;_ExpandNativeReferences;_ExtendAppExtensionReferences"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="bash &quot;$(MSBuildProjectDirectory)/Widget/build.sh&quot; &quot;$(WidgetBuildDir)&quot; &quot;$(RuntimeIdentifier)&quot; &quot;$(ApplicationDisplayVersion)&quot; &quot;$(ApplicationVersion)&quot; &quot;$(EnableCodeSigning)&quot; &quot;$(WidgetProvisioningProfile)&quot;" />
+  </Target>
 </Project>

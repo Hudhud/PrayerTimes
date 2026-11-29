@@ -4,9 +4,15 @@ The UIKit app uses the same prayer calculations and GeoNames catalogs as Android
 
 Prayer notifications are local. Depending on the enabled options, the app schedules up to 60 upcoming reminders and refreshes the queue when it opens. Missing solar events are omitted from reminders.
 
+## Home Screen widget
+
+Open the app once, then touch and hold the iPhone Home Screen, choose **Edit → Add Widget**, and search for **Salah Times**. The small widget shows the selected city's next prayer, local start time and countdown. The medium widget also shows the five times for the day. Tap the widget to open the app.
+
+Each time the app opens on a new local date or its city, angles, Asr method or language changes, it prepares two weeks of WidgetKit entries in the shared App Group. Prayer changes and city midnights are calculated by the same scheduler as the app. Missing times appear as a dash in the daily list. When the saved timetable expires, the widget prompts you to open Salah Times.
+
 ## Build on macOS
 
-The repository's [iOS workflow](../.github/workflows/ios.yml) builds with Xcode 26.6 and a compatible .NET 10 iOS workload set. It launches the app on an iPhone simulator and attaches the simulator app and a screenshot.
+The repository's [iOS workflow](../.github/workflows/ios.yml) builds with Xcode 26.6 and a compatible .NET 10 iOS workload set. It builds and embeds the Swift WidgetKit extension, checks the widget timeline and shared data on an iPhone simulator, and attaches the simulator app and a screenshot.
 
 ```sh
 dotnet workload install ios --version 10.0.401
@@ -19,13 +25,30 @@ bash iOS/sign-simulator.sh /tmp/salahtimes-build/SalahTimes.iOS.app
 
 ## TestFlight
 
-Register the bundle identifier `dk.salahtimes.ios` and create the app record in App Store Connect. Use the Apple Developer team’s distribution certificate and App Store provisioning profile to publish the device build on macOS. Pass the certificate and profile identities for your team to .NET.
+In Apple Developer → Certificates, Identifiers & Profiles, register the App Group `group.dk.salahtimes.ios` and the explicit widget App ID `dk.salahtimes.ios.widget`. Enable the **App Groups** capability on both the host App ID `dk.salahtimes.ios` and the widget App ID, and assign that same group to both. Create or regenerate one **App Store Connect** distribution provisioning profile for each ID, selecting the same team and Apple Distribution certificate. Install the host profile on the build Mac and download the widget profile to a private local path. The signing certificate and its private key must be in the Mac keychain. Both bundle IDs ship in the host's existing App Store Connect record.
+
+On the Mac, set the certificate name and profile paths for the team, and choose a build number higher than the last one uploaded. The build passes the host's version and build number to the extension automatically.
 
 ```sh
-dotnet publish iOS/SalahTimes.iOS.csproj -c Release -p:RuntimeIdentifier=ios-arm64 \
-  -p:ArchiveOnBuild=true -p:BuildIpa=true \
+dotnet publish iOS/SalahTimes.iOS.csproj -c Release -r ios-arm64 \
+  -p:ArchiveOnBuild=true -p:BuildIpa=true -p:ApplicationVersion=2 \
   '-p:CodesignKey=Apple Distribution: TEAM NAME (TEAM_ID)' \
-  '-p:CodesignProvision=Salah Times App Store'
+  '-p:CodesignProvision=Salah Times App Store' \
+  "-p:WidgetProvisioningProfile=$HOME/Downloads/SalahTimesWidget.mobileprovision"
 ```
 
-Upload the signed IPA with Transporter. After Apple processes it, add it to an internal TestFlight group and check the language switch, worldwide city search, offline timetable and notification delivery on a physical iPhone.
+The build embeds the widget profile and signs its extension with the distribution identity. Verify the IPA before uploading it with Transporter. Replace the IPA path with the actual publish output.
+
+```sh
+check_dir=$(mktemp -d)
+unzip -q /path/to/SalahTimes.iOS.ipa -d "$check_dir"
+app="$check_dir/Payload/SalahTimes.iOS.app"
+widget="$app/PlugIns/SalahWidget.appex"
+codesign --verify --deep --strict "$app"
+for bundle in "$app" "$widget"; do
+  codesign -d --entitlements :- "$bundle"
+  security cms -D -i "$bundle/embedded.mobileprovision" | plutil -extract Entitlements xml1 -o - -
+done
+```
+
+The signed entitlements and embedded profile for each bundle must include `group.dk.salahtimes.ios` and the corresponding application identifier. After Apple processes the build, add it to the internal TestFlight group. On an iPhone, add both widget sizes, change the app city, language and Asr method, and check the resulting city, labels and local prayer times. Also check worldwide city search, the offline timetable and notification delivery.

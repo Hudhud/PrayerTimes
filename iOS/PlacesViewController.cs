@@ -1,4 +1,5 @@
 using Application.Calendars;
+using Foundation;
 using UIKit;
 
 namespace SalahTimes.iOS;
@@ -7,6 +8,20 @@ internal sealed class PlacesViewController(PrayerAppState state) : PrayerViewCon
 {
     private UITextField search = null!;
     private UIStackView results = null!;
+    private UIStackView locationPanel = null!;
+
+    public override void ViewWillAppear(bool animated)
+    {
+        base.ViewWillAppear(animated);
+        State.Location.Changed += UpdateLocationPanel;
+        UpdateLocationPanel();
+    }
+
+    public override void ViewWillDisappear(bool animated)
+    {
+        State.Location.Changed -= UpdateLocationPanel;
+        base.ViewWillDisappear(animated);
+    }
 
     protected override void Render()
     {
@@ -20,9 +35,44 @@ internal sealed class PlacesViewController(PrayerAppState state) : PrayerViewCon
         search.EditingChanged += (_, _) => UpdateResults();
         search.ShouldReturn = input => input.ResignFirstResponder();
         results = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 4 };
+        locationPanel = Card();
+        Content.AddArrangedSubview(locationPanel);
         Content.AddArrangedSubview(search);
         Content.AddArrangedSubview(results);
         UpdateResults();
+    }
+
+    private void UpdateLocationPanel()
+    {
+        var location = State.Location;
+        Clear(locationPanel);
+        locationPanel.AddArrangedSubview(Label(location.StatusText, UIFontTextStyle.Footnote));
+        if (location.Suggestion is { } city)
+        {
+            locationPanel.AddArrangedSubview(Button(T($"Vælg {city.Name}", $"Choose {city.Name}"), () =>
+                location.ConfirmSuggestion(city)));
+        }
+        if (location.Status == LocationStatus.Denied)
+        {
+            locationPanel.AddArrangedSubview(Button(T("Åbn iOS-indstillinger", "Open iOS Settings"), () =>
+                UIApplication.SharedApplication.OpenUrl(new NSUrl(UIApplication.OpenSettingsUrlString.ToString()),
+                    new UIApplicationOpenUrlOptions(), null)));
+        }
+        else
+        {
+            var useLocation = Button(T("Brug min placering", "Use my location"), location.UseMyLocation);
+            useLocation.Enabled = location.Status is not (LocationStatus.Finding or LocationStatus.WaitingForPermission);
+            locationPanel.AddArrangedSubview(useLocation);
+        }
+        if (location.Enabled)
+        {
+            locationPanel.AddArrangedSubview(Button(T("Stop automatisk placering", "Stop automatic location"),
+                location.StopAutomaticLocation));
+        }
+        if (string.IsNullOrWhiteSpace(search.Text))
+        {
+            UpdateResults();
+        }
     }
 
     private void UpdateResults()

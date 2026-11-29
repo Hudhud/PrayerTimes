@@ -19,9 +19,11 @@ internal sealed class PrayerAppState
         Places = PrayerPlaceDirectory.Load(danishPlaces, cities);
         Place = Places.Find(preferences.StringForKey("place")) ?? PrayerCities.Default;
         Schedule = new LocalPrayerSchedule(Place, SavedAngles);
+        Location = new DeviceLocation(this, preferences);
     }
 
     public event Action? Changed;
+    public DeviceLocation Location { get; }
     public PrayerPlaceDirectory Places { get; }
     public PrayerCity Place { get; private set; }
     public LocalPrayerSchedule Schedule { get; private set; }
@@ -40,7 +42,17 @@ internal sealed class PrayerAppState
 
     public void SelectPlace(PrayerCity place)
     {
+        Location.StopAutomaticLocation();
+        SavePlace(place);
+    }
+
+    internal void SavePlace(PrayerCity place)
+    {
         preferences.SetString(place.Slug, "place");
+        if (place.Slug == Place.Slug)
+        {
+            return;
+        }
         Place = place;
         UpdateSchedule();
     }
