@@ -5,6 +5,11 @@ struct PrayerRow: Decodable {
     let time: String?
 }
 
+struct CurrentPrayer: Decodable {
+    let name: String
+    let isInDailyList: Bool
+}
+
 struct NextPrayer: Decodable {
     let name: String
     let time: String
@@ -13,6 +18,7 @@ struct NextPrayer: Decodable {
 
 struct PrayerMoment: Decodable {
     let at: TimeInterval
+    let current: CurrentPrayer?
     let next: NextPrayer?
     let rows: [PrayerRow]
 }
