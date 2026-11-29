@@ -25,7 +25,13 @@ public sealed class DanishPrayerTimeCalculatorTests
         var days = Enumerable.Range(0, 365).Select(index => calculator.Calculate(first.AddDays(index),
             latitude, longitude)).ToArray();
 
-        Assert.All(days, PrayerInstantAssertions.AssertValid);
+        Assert.All(days, day =>
+        {
+            PrayerInstantAssertions.AssertValid(day);
+            var instants = day.Instants!;
+            Assert.True(instants.Asr < instants.AsrHanafi,
+                $"{day.Date:yyyy-MM-dd}: Danish standard Asr must be before Hanafi Asr.");
+        });
         Assert.Contains(days, day => day.FajrTimeUnavailable && day.IshaTimeUnavailable);
         Assert.Contains(days, day => day.FajrTimeUnavailable && !day.IshaTimeUnavailable);
         Assert.Contains(days, day => day.IshaDayOffset == 1 && !day.IshaTimeUnavailable);
