@@ -35,18 +35,20 @@ jobs:
           npx playwright install --with-deps chromium webkit
           npm test
 
-  deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: verify
+  package:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: windows-latest
-    concurrency:
-      group: salahtimes-production
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Restore locked Windows release dependencies
+        run: >-
+          dotnet restore ./Web/Web.csproj
+          --locked-mode
+          -p:RuntimeIdentifier=win-x86
+          -p:SelfContained=true
       - name: Publish
         run: >-
           dotnet publish ./Web/Web.csproj
@@ -54,6 +56,33 @@ jobs:
           --output ./publish
           --runtime win-x86
           --self-contained true
+          --no-restore
+      - name: Record release SDK and runtime
+        shell: pwsh
+        run: |
+          dotnet --version
+          $manifest = Get-Content ./publish/Web.deps.json -Raw | ConvertFrom-Json -AsHashtable
+          $manifest.runtimeTarget.name
+          $manifest.libraries.Keys | Where-Object { $_ -like 'runtimepack.*' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salah-times-web-${{ github.sha }}
+          path: publish/
+          if-no-files-found: error
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [verify, package]
+    runs-on: windows-latest
+    concurrency:
+      group: salahtimes-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: salah-times-web-${{ github.sha }}
+          path: publish
       - name: Deploy to Simply with Web Deploy
         shell: pwsh
         env:
@@ -61,7 +90,10 @@ jobs:
         run: ./.github/scripts/Deploy-Web.ps1 -PublishPath ./publish
 
   smoke:
-    if: always() && (needs.deploy.result == 'success' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: >-
+      always() &&
+      (needs.deploy.result == 'success' || needs.deploy.result == 'failure' ||
+       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs: deploy
     runs-on: ubuntu-latest
     steps:

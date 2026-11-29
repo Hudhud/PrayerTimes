@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x86' And '$(SelfContained)' == 'true'">
+    <NuGetLockFilePath>$(MSBuildProjectDirectory)/packages.win-x86.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>
