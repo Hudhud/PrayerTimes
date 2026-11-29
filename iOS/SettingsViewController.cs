@@ -33,23 +33,26 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
 
     protected override void Render()
     {
-        Content.Spacing = 24;
+        Content.Spacing = 18;
         locationMode = MutedLabel(string.Empty);
         UpdateLocationMode();
         var place = RowButton(State.Place.Name, OpenPlaces);
         place.AccessibilityLabel = T($"Skift sted, nu {State.Place.Name}", $"Change location, currently {State.Place.Name}");
-        AddSection(T("Placering", "Location"), place, MutedLabel(LocationTimeLabel), locationMode);
-
-        var language = Choice(T("Sprog", "Language"), "Dansk", "English", State.English, State.SetLanguage);
-        AddSection(T("Sprog", "Language"), language);
+        AddSection(T("Sted", "Location"), ActionRows(place), MutedLabel(LocationTimeLabel), locationMode);
 
         var asrTitle = T("Asr-metode", "Asr method");
         var asr = Choice(asrTitle, "Standard", "Hanafi", State.Hanafi, State.SetHanafi);
+        AddSection(asrTitle, asr, MutedLabel(T("Standard lægger én genstandslængde til middagsskyggen. Hanafi lægger to til.",
+            "Standard adds one object length to the noon shadow. Hanafi adds two.")));
+
         var angles = State.Angles;
         var angleSummary = $"Fajr {angles.Fajr.ToString("0.#", State.Culture)}° · Isha {angles.Isha.ToString("0.#", State.Culture)}°";
         var editAngles = RowButton(angleSummary, ShowAngles, "slider.horizontal.3");
         editAngles.AccessibilityLabel = T($"Skift vinkler. {angleSummary}", $"Change angles. {angleSummary}");
-        AddSection(T("Beregning", "Calculation"), Label(asrTitle, UIFontTextStyle.Subheadline), asr, editAngles);
+        AddSection(T("Fajr- og Isha-vinkler", "Fajr and Isha angles"), ActionRows(editAngles));
+
+        var language = Choice(T("Sprog", "Language"), "Dansk", "English", State.English, State.SetLanguage);
+        AddSection(T("Sprog", "Language"), language);
 
         reminderStatus = Label(string.Empty, UIFontTextStyle.Subheadline);
         reminderDetail = MutedLabel(string.Empty);
@@ -59,21 +62,24 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         retryReminders = RowButton(T("Opdatér påmindelser", "Refresh reminders"), () => _ = reminders.RefreshAsync(),
             "arrow.clockwise");
         AddSection(T("Notifikationer", "Notifications"),
-            ReminderRow(T("Påmindelse 30 min. før bøn", "Reminder 30 minutes before prayer"), early: true),
-            ReminderRow(T("Besked ved bønnetid", "Notification at prayer time"), early: false),
+            ActionRows(ReminderRow(T("Påmindelse 30 min. før bøn", "Reminder 30 minutes before prayer"), early: true),
+                ReminderRow(T("Besked ved bønnetid", "Notification at prayer time"), early: false)),
             reminderStatus, reminderDetail, allowNotifications, openNotificationSettings, retryReminders);
         UpdateReminderStatus();
 
         AddSection(T("Om appen", "About"),
-            RowButton(T("Privatlivspolitik", "Privacy policy"), () => OpenLink(
-                T("https://salahtimes.dk/privatliv#iphone", "https://salahtimes.dk/en/privatliv#iphone")), "arrow.up.right"),
-            RowButton(T("Steddata fra GeoNames", "Place data from GeoNames"), () => OpenLink("https://www.geonames.org/"), "arrow.up.right"),
-            RowButton(T("CC BY 4.0-licens", "CC BY 4.0 licence"), () => OpenLink("https://creativecommons.org/licenses/by/4.0/"), "arrow.up.right"));
+            MutedLabel(T("Tiderne beregnes på telefonen og vises i det valgte steds lokale tid.",
+                "Prayer times are calculated on your phone and shown in the selected place’s time zone.")),
+            ActionRows(
+                RowButton(T("Privatliv", "Privacy"), () => OpenLink(
+                    T("https://salahtimes.dk/privatliv#iphone", "https://salahtimes.dk/en/privatliv#iphone")), "arrow.up.right"),
+                RowButton(T("Steddata fra GeoNames", "Place data from GeoNames"), () => OpenLink("https://www.geonames.org/"), "arrow.up.right"),
+                RowButton(T("CC BY 4.0-licens", "CC BY 4.0 licence"), () => OpenLink("https://creativecommons.org/licenses/by/4.0/"), "arrow.up.right")));
     }
 
     private void AddSection(string title, params UIView[] rows)
     {
-        var section = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 8 };
+        var section = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 6 };
         section.AddArrangedSubview(Heading(title));
         foreach (var row in rows)
         {

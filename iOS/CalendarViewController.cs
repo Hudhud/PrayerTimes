@@ -12,6 +12,15 @@ internal sealed class CalendarViewController(PrayerAppState state) : PrayerViewC
 
     protected override int MinimumContentWidth => 320; // Seven 44-point day buttons and six points of inset on each side.
 
+    internal void SelectTodayOnAppearance()
+    {
+        selected = State.Today;
+        if (IsViewLoaded && Content.Superview is UIScrollView scroll)
+        {
+            scroll.SetContentOffset(new CoreGraphics.CGPoint(0, -scroll.AdjustedContentInset.Top), animated: false);
+        }
+    }
+
     public override void ViewWillAppear(bool animated)
     {
         base.ViewWillAppear(animated);
