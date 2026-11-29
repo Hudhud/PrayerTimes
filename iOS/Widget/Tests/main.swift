@@ -1,0 +1,27 @@
+import Foundation
+
+// The clock is deliberately near a city-day boundary. The precomputed transition
+// list comes from the app's selected city, independent of the device's time zone.
+let json = """
+{"city":"København","english":true,"expires":500,
+ "moments":[{"at":100,"next":{"name":"Isha","time":"00:05","starts":210},"rows":[{"name":"Isha","time":"00:05"}]},
+            {"at":200,"next":{"name":"Isha","time":"00:05","starts":210},"rows":[{"name":"Fajr","time":null}]},
+            {"at":210,"next":null,"rows":[{"name":"Fajr","time":null}]}]}
+"""
+let snapshot = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(json.utf8))
+func date(_ second: Int) -> Date { Date(timeIntervalSince1970: Double(second)) }
+
+let entries = snapshot.entries(from: date(150))
+precondition(entries.map(\.date) == [date(150), date(200), date(210), date(500)])
+precondition(entries[0].moment?.next?.time == "00:05")
+precondition(entries[1].moment?.rows.first?.name == "Fajr")
+precondition(entries[1].moment?.rows.first?.time == nil)
+precondition(entries[2].moment != nil && entries[2].moment?.next == nil)
+precondition(entries[3].moment == nil && entries[3].english)
+let expired = snapshot.entries(from: date(501))
+precondition(expired.count == 1 && expired[0].date == date(501) && expired[0].moment == nil)
+let boundary = snapshot.entries(from: date(210))
+precondition(boundary.first?.moment?.next == nil && boundary.count == 2)
+let backwards = snapshot.entries(from: date(50))
+precondition(backwards[0].moment == nil && backwards[1].date == date(100))
+print("Widget timeline checks passed")
