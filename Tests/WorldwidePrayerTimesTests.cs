@@ -8,6 +8,8 @@ namespace PrayerTimes.Tests;
 
 public sealed class WorldwidePrayerTimesTests
 {
+    private static readonly PrayerCity Tromso =
+        new("city-3133895", "Tromsø", "69.6489", "18.95508", "Europe/Oslo", "NO");
     private readonly DanishPrayerTimeCalculator calculator = new();
 
     [Fact]
@@ -28,6 +30,46 @@ public sealed class WorldwidePrayerTimesTests
         Assert.Equal(8, after.Day);
         Assert.Equal(12, before.Hour);
         Assert.Equal(13, after.Hour);
+    }
+
+    [Theory]
+    [InlineData(false, 17, 59)]
+    [InlineData(true, 19, 31)]
+    public void DhuhrStaysCurrentUntilTheSelectedAsrOnAPartialSolarDay(bool hanafi, int asrHour, int asrMinute)
+    {
+        var date = new DateOnly(2026, 6, 21);
+        var schedule = new LocalPrayerSchedule(Tromso);
+        var dhuhr = LocalTime.At(date, new TimeOnly(12, 48), Tromso.TimeZoneId);
+        var asr = LocalTime.At(date, new TimeOnly(asrHour, asrMinute), Tromso.TimeZoneId);
+
+        Assert.Null(schedule.Day(date).Instants!.Sunrise);
+        Assert.Null(schedule.Day(date).Instants!.Maghrib);
+        Assert.Null(schedule.Status(dhuhr.AddSeconds(-1), hanafi).Current);
+        foreach (var now in new[] { dhuhr, LocalTime.At(date, new TimeOnly(13, 0), Tromso.TimeZoneId), asr.AddSeconds(-1) })
+        {
+            var status = schedule.Status(now, hanafi);
+            Assert.Equal(new PrayerEvent("Dhuhr", dhuhr), status.Current);
+            Assert.Equal(new PrayerEvent("Asr", asr), status.Next);
+            Assert.Equal(asr, status.RefreshAt);
+        }
+
+        Assert.Null(schedule.Status(asr, hanafi).Current);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DhuhrIsNotCurrentWhenTheSelectedAsrIsUnknown(bool hanafi)
+    {
+        var date = new DateOnly(2026, 12, 21);
+        var schedule = new LocalPrayerSchedule(Tromso);
+        var day = schedule.Day(date);
+        var noon = LocalTime.At(date, new TimeOnly(12, 0), Tromso.TimeZoneId);
+        var prayers = PrayerDay.Events(day, hanafi);
+
+        Assert.True(prayers.Single(prayer => prayer.Name == "Dhuhr").StartsAt < noon);
+        Assert.Null(prayers.Single(prayer => prayer.Name == "Asr").StartsAt);
+        Assert.Null(schedule.Status(noon, hanafi).Current);
     }
 
     [Theory]
@@ -79,10 +121,9 @@ public sealed class WorldwidePrayerTimesTests
     [Fact]
     public void YesterdayAsrRemainsCurrentUntilItsSunsetEvenWhenTodayHasNoSunset()
     {
-        var city = new PrayerCity("city-3133895", "Tromsø", "69.6489", "18.95508", "Europe/Oslo", "NO");
-        var schedule = new LocalPrayerSchedule(city);
+        var schedule = new LocalPrayerSchedule(Tromso);
         var date = new DateOnly(2026, 5, 18);
-        var midnight = LocalTime.At(date, TimeOnly.MinValue, city.TimeZoneId);
+        var midnight = LocalTime.At(date, TimeOnly.MinValue, Tromso.TimeZoneId);
         var sunset = midnight.AddMinutes(28);
 
         Assert.Null(schedule.Day(date).Instants!.Maghrib);
