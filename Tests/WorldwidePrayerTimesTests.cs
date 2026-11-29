@@ -17,6 +17,8 @@ public sealed class WorldwidePrayerTimesTests
         var saturday = calculator.Calculate(new DateOnly(2026, 3, 7), 40.7128, -74.0060, timeZoneId: zone);
         var sunday = calculator.Calculate(new DateOnly(2026, 3, 8), 40.7128, -74.0060, timeZoneId: zone);
 
+        PrayerInstantAssertions.AssertValid(saturday);
+        PrayerInstantAssertions.AssertValid(sunday);
         var before = PrayerDay.Events(saturday).Single(prayer => prayer.Name == "Dhuhr").StartsAt!.Value;
         var after = PrayerDay.Events(sunday).Single(prayer => prayer.Name == "Dhuhr").StartsAt!.Value;
 
@@ -36,7 +38,7 @@ public sealed class WorldwidePrayerTimesTests
         var date = new DateOnly(2026, month, day);
         var timetable = calculator.Calculate(date, 69.6492, 18.9553, timeZoneId: "Europe/Oslo");
 
-        Assert.True(PrayerDay.IsUsable(timetable));
+        PrayerInstantAssertions.AssertValid(timetable);
         Assert.True(timetable.HasUnavailableTimes);
         Assert.Null(PrayerDay.AvailableSunrise(timetable));
         var events = PrayerDay.Events(timetable);
@@ -56,6 +58,8 @@ public sealed class WorldwidePrayerTimesTests
         var sunset = midnight.AddMinutes(4);
         var maghrib = PrayerDay.Events(day).Single(prayer => prayer.Name == "Maghrib");
 
+        PrayerInstantAssertions.AssertValid(day);
+        PrayerInstantAssertions.AssertValid(followingDay);
         Assert.Equal(sunset, maghrib.StartsAt);
         Assert.Null(day.Instants!.Isha);
         Assert.Single(new[] { day, followingDay }.SelectMany(row => PrayerDay.Events(row)),
