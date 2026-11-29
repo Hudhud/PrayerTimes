@@ -30,13 +30,15 @@ public sealed class IPhoneWidgetScheduleTests
         var dhuhr = prayers[1].StartsAt!.Value.ToUnixTimeSeconds();
         var widget = Calendar(date);
 
-        Assert.Equal("Isha", widget.Moments[0].Current);
+        Assert.Equal(new WidgetCurrentPrayer("Isha", IsInDailyList: false), widget.Moments[0].Current);
         Assert.Equal(fajr, widget.Moments[0].Next?.Starts);
-        Assert.Equal("Fajr", Assert.Single(widget.Moments, moment => moment.At == fajr).Current);
+        Assert.Equal(new WidgetCurrentPrayer("Fajr", IsInDailyList: true),
+            Assert.Single(widget.Moments, moment => moment.At == fajr).Current);
         var afterSunrise = Assert.Single(widget.Moments, moment => moment.At == sunrise);
         Assert.Null(afterSunrise.Current);
         Assert.Equal(dhuhr, afterSunrise.Next?.Starts);
-        Assert.Equal("Dhuhr", Assert.Single(widget.Moments, moment => moment.At == dhuhr).Current);
+        Assert.Equal(new WidgetCurrentPrayer("Dhuhr", IsInDailyList: true),
+            Assert.Single(widget.Moments, moment => moment.At == dhuhr).Current);
     }
 
     [Fact]

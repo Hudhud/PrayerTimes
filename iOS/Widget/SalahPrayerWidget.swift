@@ -22,8 +22,9 @@ private struct PrayerProvider: TimelineProvider {
         let rows = [("Fajr", "05:32"), ("Dhuhr", "12:18"), ("Asr", "15:06"),
                     ("Maghrib", "17:41"), ("Isha", "19:08")].map { PrayerRow(name: $0.0, time: $0.1) }
         let next = NextPrayer(name: "Asr", time: "15:06", starts: now.addingTimeInterval(2200).timeIntervalSince1970)
+        let current = CurrentPrayer(name: "Dhuhr", isInDailyList: true)
         return PrayerEntry(date: now, city: "København", english: systemEnglish,
-                          moment: PrayerMoment(at: now.timeIntervalSince1970, current: "Dhuhr", next: next, rows: rows))
+                          moment: PrayerMoment(at: now.timeIntervalSince1970, current: current, next: next, rows: rows))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerEntry) -> Void) {
@@ -43,14 +44,24 @@ private struct PrayerFace: View {
 
     private let secondary = Color(red: 0.76, green: 0.82, blue: 0.80)
     private let accent = Color(red: 1.0, green: 0.85, blue: 0.57)
+    private let currentAccent = Color(red: 0.66, green: 0.88, blue: 0.77)
     private let backdrop = LinearGradient(colors: [Color(red: 0.14, green: 0.26, blue: 0.24),
                                                    Color(red: 0.07, green: 0.13, blue: 0.15)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing)
 
+    private var currentLabel: String {
+        "\(entry.english ? "Now" : "Nu") · \(entry.moment?.current?.name ?? "—")"
+    }
+
+    private var showsCurrentBadge: Bool {
+        guard let current = entry.moment?.current else { return false }
+        return family == .systemSmall || !current.isInDailyList
+    }
+
     private var lockScreen: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if let moment = entry.moment {
-                Text(verbatim: "\(entry.english ? "Now" : "Nu") · \(moment.current ?? "—")")
+            if entry.moment != nil {
+                Text(verbatim: currentLabel)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 if let next = entry.nextPrayer {
@@ -77,18 +88,30 @@ private struct PrayerFace: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: showsCurrentBadge ? 2 : 3) {
             Label(entry.city ?? "Salah Times", systemImage: "location.fill")
                 .font(.caption.weight(.semibold)).foregroundStyle(secondary)
                 .lineLimit(1).minimumScaleFactor(0.8)
+            if showsCurrentBadge {
+                Text(verbatim: currentLabel)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(currentAccent)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(currentAccent.opacity(0.16), in: Capsule())
+            }
             Spacer(minLength: 3)
             if let next = entry.nextPrayer {
-                Text(entry.english ? "Next prayer" : "Næste bøn")
-                    .font(.caption).foregroundStyle(secondary)
-                Text(verbatim: next.name)
+                if !showsCurrentBadge {
+                    Text(entry.english ? "Next prayer" : "Næste bøn")
+                        .font(.caption).foregroundStyle(secondary)
+                }
+                Text(verbatim: showsCurrentBadge ? "\(entry.english ? "Next" : "Næste") · \(next.name)" : next.name)
                     .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 Text(verbatim: next.time)
-                    .font(.system(size: 33, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .font(.system(size: showsCurrentBadge ? 28 : 33, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 2)
                 HStack(spacing: 5) {
@@ -117,12 +140,21 @@ private struct PrayerFace: View {
                 Rectangle().fill(secondary.opacity(0.25)).frame(width: 1)
                 VStack(spacing: 0) {
                     ForEach(moment.rows, id: \.name) { row in
+                        let isCurrent = moment.current?.isInDailyList == true && moment.current?.name == row.name
+                        let time = row.time ?? "—"
                         HStack {
                             Text(verbatim: row.name)
                             Spacer(minLength: 4)
-                            Text(verbatim: row.time ?? "—").monospacedDigit()
+                            Text(verbatim: time).monospacedDigit()
                         }
+                        .fontWeight(isCurrent ? .bold : .medium)
+                        .foregroundStyle(isCurrent ? currentAccent : .white)
+                        .padding(.horizontal, 4)
                         .frame(maxHeight: .infinity)
+                        .background(isCurrent ? currentAccent.opacity(0.16) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 5))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(Text(verbatim: isCurrent ? "\(currentLabel), \(time)" : "\(row.name), \(time)"))
                     }
                 }
                 .frame(maxWidth: .infinity)
