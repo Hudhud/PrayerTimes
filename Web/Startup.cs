@@ -29,6 +29,7 @@ public sealed class Startup
         });
         services.AddSingleton<DanishPrayerTimeCalculator>();
         services.AddSingleton<IPrayerTimeService, LocalPrayerTimeService>();
+        services.AddSingleton<NearbyPlaceCatalog>();
     }
 
     public void Configure(IApplicationBuilder app, IWebHostEnvironment environment)
@@ -85,6 +86,15 @@ public sealed class Startup
             }
         });
         app.UseRouting();
-        app.UseEndpoints(endpoints => endpoints.MapControllers());
+        app.UseEndpoints(endpoints =>
+        {
+            endpoints.MapControllers();
+            endpoints.MapGet(NearbyPlaceCatalog.Path, (HttpContext context, NearbyPlaceCatalog catalog) =>
+            {
+                context.Response.Headers.CacheControl = "public, no-cache";
+                context.Response.Headers.Vary = "Accept-Encoding";
+                return Results.File(catalog.Bytes, "application/json", entityTag: catalog.ETag);
+            });
+        });
     }
 }

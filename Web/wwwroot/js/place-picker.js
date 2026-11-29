@@ -277,17 +277,15 @@
         const danishLimit = Math.sin(30 / (2 * 6371)) ** 2;
         let nearest;
         let minimum = Math.sin(50 / (2 * 6371)) ** 2;
-        for (const places of catalogs) {
-            for (const place of places) {
-                if (place.postalCode) {
-                    continue;
-                }
-                const lat = place.latitude * radians;
-                const lon = place.longitude * radians;
+        // The catalog lists Danish places first, then worldwide cities, in source order.
+        for (const [index, places] of catalogs.entries()) {
+            for (const [id, name, placeLatitude, placeLongitude] of places) {
+                const lat = placeLatitude * radians;
+                const lon = placeLongitude * radians;
                 const distance = Math.sin((lat - latitude) / 2) ** 2 +
                     scale * Math.cos(lat) * Math.sin((lon - longitude) / 2) ** 2;
-                if (distance < minimum && (place.countryCode || distance < danishLimit)) {
-                    nearest = place;
+                if (distance < minimum && (index === 1 || distance < danishLimit)) {
+                    nearest = { id, name };
                     minimum = distance;
                 }
             }
@@ -312,12 +310,11 @@
             if (request.signal.aborted) {
                 return;
             }
-            const responses = await Promise.all([locationButton.dataset.catalog, locationButton.dataset.worldCatalog]
-                .map(url => fetch(url, { signal: request.signal })));
-            if (!responses[0].ok) {
+            const response = await fetch(locationButton.dataset.nearbyCatalog, { signal: request.signal });
+            if (!response.ok) {
                 throw new Error('Place catalog unavailable');
             }
-            const catalogs = await Promise.all(responses.filter(response => response.ok).map(response => response.json()));
+            const catalogs = await response.json();
             const nearest = findNearestPlace(catalogs, coords);
             if (request.signal.aborted ||
                 (automatic && (document.hidden || (panel && !panel.hidden) || document.activeElement === input))) {
@@ -458,7 +455,16 @@
     if (window.isSecureContext && navigator.geolocation) {
         locationButton.hidden = false;
         updateLocationButton();
+        locationButton.addEventListener('pointerdown', event => {
+            if (document.activeElement === input) {
+                // Blurring search would collapse its suggestions and move this button before the click.
+                event.preventDefault();
+            }
+        });
         locationButton.addEventListener('click', () => {
+            if (document.activeElement === input) {
+                locationButton.focus();
+            }
             if (currentPlace && locationPreference?.placeId === currentPlace.currentPlace) {
                 stopLocation();
                 locationStatus.textContent = text("Automatisk placering er slået fra.", "Automatic location is off.");

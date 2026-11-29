@@ -44,7 +44,7 @@ try {
     await page.getByRole('contentinfo').getByRole('link', { name: 'Dansk lokal tid og beregningsmetode' }).click();
     await expect(page.getByRole('heading', { name: 'Sådan beregnes bønnetiderne' })).toBeVisible();
     const catalog = await page.evaluate(async () => {
-        const response = await fetch('/data/prayer-places.json');
+        const response = await fetch('/data/nearby-places-v1.json');
         await response.arrayBuffer();
         const timing = performance.getEntriesByName(response.url).at(-1);
         return { ok: response.ok, transferred: timing?.encodedBodySize, decoded: timing?.decodedBodySize };
