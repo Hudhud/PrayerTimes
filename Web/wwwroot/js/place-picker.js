@@ -88,7 +88,7 @@
                 showSearchMessage(text("Ingen steder fundet. Prøv et andet bynavn eller postnummer.", "No places found. Try another city or a Danish postcode."));
             } else {
                 const spelling = results[0].isSpellingSuggestion;
-                renderSuggestions(results, spelling ? 'Mente du?' : text("Stedforslag", "Suggested places"));
+                renderSuggestions(results, spelling ? spellingHeading.textContent : text("Stedforslag", "Suggested places"));
                 spellingHeading.hidden = !spelling;
             }
         } catch {

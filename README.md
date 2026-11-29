@@ -80,4 +80,6 @@ Worldwide city search adds the GeoNames [cities5000 export](https://download.geo
 python3 Tools/PlaceData/import_world_cities.py cities5000.zip countryInfo.txt admin1CodesASCII.txt Web/wwwroot/data/prayer-cities-world.json
 ```
 
+Both importers check IDs, coverage, coordinates and time zones before writing. Verify the shipped files with `python3 -B Tools/PlaceData/validate_catalogs.py Web/wwwroot/data`. Record the source download dates or SHA-256 checksums when refreshing either snapshot. The website versions the catalog URLs by file content and revalidates cached copies. Deploy or roll back the snapshot and website together.
+
 City and postal-code suggestions use the server's copy of the indexes. For geolocation, the browser loads the index and opens the nearest named place's shareable URL. After the user enables that mode, the browser can update the place when they return, while it still has location permission. The user can turn off automatic location or choose a place manually.

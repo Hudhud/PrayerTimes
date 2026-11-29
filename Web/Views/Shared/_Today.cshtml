@@ -35,7 +35,12 @@
                         <span class="next-date">@T("i morgen, ", "tomorrow, ")@nextDate.ToString(T("d. MMMM", "d MMMM"), culture)</span>
                     }
                 </p>
-                <p class="next-countdown" data-prayer-countdown role="timer" aria-label="@T("Tid til næste bøn", "Time until the next prayer")" hidden></p>
+                <div class="next-countdown-controls">
+                    <p class="next-countdown" id="next-countdown" data-prayer-countdown role="timer"
+                       aria-label="@T("Tid til næste bøn", "Time until the next prayer")" hidden></p>
+                    <button class="next-countdown-toggle" type="button" data-countdown-toggle aria-controls="next-countdown"
+                            hidden>@T("Skjul nedtælling", "Hide countdown")</button>
+                </div>
             }
             else if (Model.NextAffectedByBrightNights)
             {
