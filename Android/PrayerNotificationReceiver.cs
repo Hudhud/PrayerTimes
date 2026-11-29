@@ -47,6 +47,11 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         {
             PrayerLocationReceiver.Sync(context);
         }
+        else if (!OperatingSystem.IsAndroidVersionAtLeast(28) && intent.Action is DueAction or RecoveryAction)
+        {
+            // Android 26–27 have no notification-block broadcasts. Check when an existing alarm fires.
+            PrayerLocationReceiver.StopIfIneligible(context);
+        }
         var exactAlarmAccessChanged = OperatingSystem.IsAndroidVersionAtLeast(31) &&
             intent.Action == AlarmManager.ActionScheduleExactAlarmPermissionStateChanged;
         if ((exactAlarmAccessChanged || notificationAccessChanged) && Enabled(PrayerPreferences.Open(context)))
