@@ -24,6 +24,12 @@ on:
       - '.github/workflows/android.yml'
       - 'global.json'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      build_number:
+        description: Android version code for the release bundle
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -35,12 +41,23 @@ jobs:
     env:
       RELEASE_BUNDLE: Android/bin/Release/net10.0-android36.0/dk.salahtimes.android.aab
       BUNDLETOOL_VERSION: 1.18.3
+      RELEASE_BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check the requested Android version code
+        if: ${{ inputs.build_number != '' }}
+        shell: bash
+        run: |
+          if ! [[ "$RELEASE_BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || (( RELEASE_BUILD_NUMBER > 2100000000 )); then
+            echo 'Android version code must be an integer between 1 and 2100000000.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '21'
@@ -51,7 +68,13 @@ jobs:
             -f net10.0-android36.0 -p:AcceptAndroidSDKLicenses=true \
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
       - name: Build the Release bundle
-        run: dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFormats=aab
+        shell: bash
+        run: |
+          version_args=()
+          if [[ -n "$RELEASE_BUILD_NUMBER" ]]; then
+            version_args+=("-p:ApplicationVersion=$RELEASE_BUILD_NUMBER")
+          fi
+          dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFormats=aab "${version_args[@]}"
       - name: Verify the unsigned bundle, manifest and place catalogs
         run: |
           bundletool="$RUNNER_TEMP/bundletool.jar"
@@ -70,6 +93,9 @@ jobs:
           android = '{http://schemas.android.com/apk/res/android}'
           manifest = ElementTree.parse(Path(os.environ['RUNNER_TEMP']) / 'AndroidManifest.xml').getroot()
           assert manifest.attrib['package'] == 'dk.salahtimes.android'
+          version_code = os.environ['RELEASE_BUILD_NUMBER']
+          if version_code:
+              assert manifest.get(android + 'versionCode') == version_code, 'Incorrect Android version code'
           sdk = manifest.find('uses-sdk')
           assert sdk.get(android + 'minSdkVersion') == '26'
           assert sdk.get(android + 'targetSdkVersion') == '36'
@@ -85,7 +111,7 @@ jobs:
                   assert f'base/assets/{catalog}' in files, catalog
           print('Verified the unsigned Release bundle for Android 26–36, reminder permissions and place catalogs.')
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: salah-times-android-unsigned
           path: ${{ env.RELEASE_BUNDLE }}
