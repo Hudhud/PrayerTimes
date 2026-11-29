@@ -23,7 +23,7 @@ private struct PrayerProvider: TimelineProvider {
                     ("Maghrib", "17:41"), ("Isha", "19:08")].map { PrayerRow(name: $0.0, time: $0.1) }
         let next = NextPrayer(name: "Asr", time: "15:06", starts: now.addingTimeInterval(2200).timeIntervalSince1970)
         return PrayerEntry(date: now, city: "København", english: systemEnglish,
-                          moment: PrayerMoment(at: now.timeIntervalSince1970, next: next, rows: rows))
+                          moment: PrayerMoment(at: now.timeIntervalSince1970, current: "Dhuhr", next: next, rows: rows))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerEntry) -> Void) {
@@ -49,18 +49,24 @@ private struct PrayerFace: View {
 
     private var lockScreen: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(entry.english ? "Next prayer" : "Næste bøn")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            if let next = entry.nextPrayer {
-                Text(verbatim: "\(next.name) \(next.time)")
-                    .font(.headline)
-                    .monospacedDigit()
-            } else if entry.moment == nil {
-                Text(entry.english ? "Open Salah Times" : "Åbn Salah Times")
-                    .font(.subheadline.weight(.medium))
+            if let moment = entry.moment {
+                Text(verbatim: "\(entry.english ? "Now" : "Nu") · \(moment.current ?? "—")")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                if let next = entry.nextPrayer {
+                    HStack(spacing: 4) {
+                        Text(verbatim: "\(next.name) \(entry.english ? "in" : "om")")
+                            .layoutPriority(1)
+                        Text(timerInterval: entry.date...Date(timeIntervalSince1970: next.starts), countsDown: true)
+                            .monospacedDigit()
+                    }
+                    .font(.subheadline.weight(.semibold))
+                } else {
+                    Text(entry.english ? "Next time unavailable" : "Næste tid ukendt")
+                        .font(.subheadline.weight(.medium))
+                }
             } else {
-                Text(entry.english ? "Time unavailable" : "Tid ukendt")
+                Text(entry.english ? "Open Salah Times" : "Åbn Salah Times")
                     .font(.subheadline.weight(.medium))
             }
         }

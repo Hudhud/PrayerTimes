@@ -6,7 +6,7 @@ namespace SalahTimes.iOS;
 
 internal sealed record WidgetPrayerRow(string Name, string? Time);
 internal sealed record WidgetNextPrayer(string Name, string Time, long Starts);
-internal sealed record WidgetMoment(long At, WidgetNextPrayer? Next, List<WidgetPrayerRow> Rows);
+internal sealed record WidgetMoment(long At, string? Current, WidgetNextPrayer? Next, List<WidgetPrayerRow> Rows);
 internal sealed record WidgetSchedule(string City, bool English, long Expires, List<WidgetMoment> Moments)
 {
     public static WidgetSchedule Build(PrayerCity place, TwilightAngles angles, bool hanafi, bool english, DateOnly firstDay,
@@ -26,7 +26,7 @@ internal sealed record WidgetSchedule(string City, bool English, long Expires, L
                 var status = schedule.Status(at, hanafi);
                 var next = status.Next?.StartsAt is { } due
                     ? new WidgetNextPrayer(status.Next.Name, status.Next.Time!, due.ToUnixTimeSeconds()) : null;
-                moments.Add(new(at.ToUnixTimeSeconds(), next, rows));
+                moments.Add(new(at.ToUnixTimeSeconds(), status.Current?.Name, next, rows));
                 if (status.RefreshAt <= at)
                     throw new InvalidDataException("Widget schedule did not advance.");
                 at = LocalTime.FromUtc(status.RefreshAt, place.TimeZoneId);

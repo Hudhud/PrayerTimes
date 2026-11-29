@@ -13,6 +13,7 @@ struct NextPrayer: Decodable {
 
 struct PrayerMoment: Decodable {
     let at: TimeInterval
+    let current: String?
     let next: NextPrayer?
     let rows: [PrayerRow]
 }

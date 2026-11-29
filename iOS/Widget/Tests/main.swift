@@ -5,18 +5,21 @@ import Foundation
 let json = """
 {"city":"København","english":true,"expires":500,
  "moments":[{"at":100,"next":{"name":"Isha","time":"00:05","starts":210},"rows":[{"name":"Isha","time":"00:05"}]},
-            {"at":200,"next":{"name":"Isha","time":"00:05","starts":210},"rows":[{"name":"Fajr","time":null}]},
-            {"at":210,"next":null,"rows":[{"name":"Fajr","time":null}]}]}
+            {"at":200,"current":"Maghrib","next":{"name":"Isha","time":"00:05","starts":210},"rows":[{"name":"Fajr","time":null}]},
+            {"at":210,"current":"Isha","next":null,"rows":[{"name":"Fajr","time":null}]}]}
 """
 let snapshot = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(json.utf8))
 func date(_ second: Int) -> Date { Date(timeIntervalSince1970: Double(second)) }
 
 let entries = snapshot.entries(from: date(150))
 precondition(entries.map(\.date) == [date(150), date(200), date(210), date(500)])
+// Older snapshots omit the current prayer but can still supply the next one.
+precondition(entries[0].moment?.current == nil)
 precondition(entries[0].nextPrayer?.time == "00:05")
+precondition(entries[1].moment?.current == "Maghrib")
 precondition(entries[1].moment?.rows.first?.name == "Fajr")
 precondition(entries[1].moment?.rows.first?.time == nil)
-precondition(entries[2].moment != nil && entries[2].nextPrayer == nil)
+precondition(entries[2].moment?.current == "Isha" && entries[2].nextPrayer == nil)
 precondition(entries[3].moment == nil && entries[3].nextPrayer == nil && entries[3].english)
 // A stale moment must not show a prayer whose start time has already arrived.
 let staleEntry = PrayerEntry(date: date(210), city: snapshot.city, english: true, moment: entries[1].moment)
