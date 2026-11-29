@@ -106,6 +106,13 @@ public static class PrayerDay
         var prayers = Events(day, hanafi);
         if (day.HasUnavailableSunEvents)
         {
+            var dhuhr = prayers[1];
+            var asr = prayers[2];
+            if (dhuhr.StartsAt <= now && now < asr.StartsAt)
+            {
+                return dhuhr;
+            }
+
             if (!days.TryGetValue(today.AddDays(-1), out var previousDay))
             {
                 return null;
