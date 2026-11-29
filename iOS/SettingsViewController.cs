@@ -9,6 +9,7 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
 {
     private UILabel locationMode = null!;
     private UILabel reminderStatus = null!;
+    private UILabel reminderDetail = null!;
     private UIButton allowNotifications = null!;
     private UIButton openNotificationSettings = null!;
     private UIButton retryReminders = null!;
@@ -32,43 +33,69 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
 
     protected override void Render()
     {
-        locationMode = Label(string.Empty, UIFontTextStyle.Footnote);
+        Content.Spacing = 24;
+        locationMode = MutedLabel(string.Empty);
         UpdateLocationMode();
-        Content.AddArrangedSubview(Card(
-            Label(T("Placering", "Location"), UIFontTextStyle.Headline),
-            Label($"{State.Place.Name} · {State.Place.TimeZoneId}"), locationMode,
-            Button(T("Skift sted", "Change location"), OpenPlaces)));
+        var place = RowButton(State.Place.Name, OpenPlaces);
+        place.AccessibilityLabel = T($"Skift sted, nu {State.Place.Name}", $"Change location, currently {State.Place.Name}");
+        AddSection(T("Placering", "Location"), place, MutedLabel(LocationTimeLabel), locationMode);
 
-        var language = new UISegmentedControl(new[] { "Dansk", "English" }) { SelectedSegment = State.English ? 1 : 0 };
-        language.AccessibilityLabel = T("Sprog", "Language");
-        language.ValueChanged += (_, _) => State.SetLanguage(language.SelectedSegment == 1);
-        Content.AddArrangedSubview(Card(Label(T("Sprog", "Language"), UIFontTextStyle.Headline), language));
+        var language = Choice(T("Sprog", "Language"), "Dansk", "English", State.English, State.SetLanguage);
+        AddSection(T("Sprog", "Language"), language);
 
-        var asr = new UISegmentedControl(new[] { "Standard", "Hanafi" }) { SelectedSegment = State.Hanafi ? 1 : 0 };
-        asr.AccessibilityLabel = T("Asr-metode", "Asr method");
-        asr.ValueChanged += (_, _) => State.SetHanafi(asr.SelectedSegment == 1);
+        var asrTitle = T("Asr-metode", "Asr method");
+        var asr = Choice(asrTitle, "Standard", "Hanafi", State.Hanafi, State.SetHanafi);
         var angles = State.Angles;
-        Content.AddArrangedSubview(Card(
-            Label(T("Beregning", "Calculation"), UIFontTextStyle.Headline), asr,
-            Label($"Fajr {angles.Fajr.ToString("0.#", State.Culture)}° · Isha {angles.Isha.ToString("0.#", State.Culture)}°"),
-            Button(T("Skift vinkler", "Change angles"), ShowAngles)));
+        var angleSummary = $"Fajr {angles.Fajr.ToString("0.#", State.Culture)}° · Isha {angles.Isha.ToString("0.#", State.Culture)}°";
+        var editAngles = RowButton(angleSummary, ShowAngles, "slider.horizontal.3");
+        editAngles.AccessibilityLabel = T($"Skift vinkler. {angleSummary}", $"Change angles. {angleSummary}");
+        AddSection(T("Beregning", "Calculation"), Label(asrTitle, UIFontTextStyle.Subheadline), asr, editAngles);
 
-        reminderStatus = Label(string.Empty, UIFontTextStyle.Footnote);
-        allowNotifications = Button(T("Tillad notifikationer", "Allow notifications"), () => _ = AllowNotificationsAsync());
-        openNotificationSettings = Button(T("Åbn iOS-indstillinger", "Open iOS Settings"),
-            () => OpenLink(UIApplication.OpenSettingsUrlString.ToString()));
-        retryReminders = Button(T("Opdatér påmindelser", "Refresh reminders"), () => _ = reminders.RefreshAsync());
-        Content.AddArrangedSubview(Card(
-            Label(T("Notifikationer", "Notifications"), UIFontTextStyle.Headline),
+        reminderStatus = Label(string.Empty, UIFontTextStyle.Subheadline);
+        reminderDetail = MutedLabel(string.Empty);
+        allowNotifications = RowButton(T("Tillad notifikationer", "Allow notifications"), () => _ = AllowNotificationsAsync());
+        openNotificationSettings = RowButton(T("Åbn iOS-indstillinger", "Open iOS Settings"),
+            () => OpenLink(UIApplication.OpenSettingsUrlString.ToString()), "arrow.up.right");
+        retryReminders = RowButton(T("Opdatér påmindelser", "Refresh reminders"), () => _ = reminders.RefreshAsync(),
+            "arrow.clockwise");
+        AddSection(T("Notifikationer", "Notifications"),
             ReminderRow(T("Påmindelse 30 min. før bøn", "Reminder 30 minutes before prayer"), early: true),
             ReminderRow(T("Besked ved bønnetid", "Notification at prayer time"), early: false),
-            reminderStatus, allowNotifications, openNotificationSettings, retryReminders));
+            reminderStatus, reminderDetail, allowNotifications, openNotificationSettings, retryReminders);
         UpdateReminderStatus();
-        Content.AddArrangedSubview(Card(
-            Button(T("Privatlivspolitik", "Privacy policy"), () => OpenLink(
-                T("https://salahtimes.dk/privatliv#iphone", "https://salahtimes.dk/en/privatliv#iphone"))),
-            Button(T("Steddata fra GeoNames", "Place data from GeoNames"), () => OpenLink("https://www.geonames.org/")),
-            Button("CC BY 4.0", () => OpenLink("https://creativecommons.org/licenses/by/4.0/"))));
+
+        AddSection(T("Om appen", "About"),
+            RowButton(T("Privatlivspolitik", "Privacy policy"), () => OpenLink(
+                T("https://salahtimes.dk/privatliv#iphone", "https://salahtimes.dk/en/privatliv#iphone")), "arrow.up.right"),
+            RowButton(T("Steddata fra GeoNames", "Place data from GeoNames"), () => OpenLink("https://www.geonames.org/"), "arrow.up.right"),
+            RowButton(T("CC BY 4.0-licens", "CC BY 4.0 licence"), () => OpenLink("https://creativecommons.org/licenses/by/4.0/"), "arrow.up.right"));
+    }
+
+    private void AddSection(string title, params UIView[] rows)
+    {
+        var section = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 8 };
+        section.AddArrangedSubview(Heading(title));
+        foreach (var row in rows)
+        {
+            section.AddArrangedSubview(row);
+        }
+        Content.AddArrangedSubview(section);
+    }
+
+    private static UISegmentedControl Choice(string title, string first, string second, bool secondSelected, Action<bool> select)
+    {
+        var choice = new UISegmentedControl(new[] { first, second })
+        {
+            AccessibilityLabel = title,
+            BackgroundColor = PrayerTheme.Surface,
+            SelectedSegmentTintColor = PrayerTheme.Accent,
+            SelectedSegment = secondSelected ? 1 : 0
+        };
+        choice.SetTitleTextAttributes(new UIStringAttributes { ForegroundColor = PrayerTheme.Text }, UIControlState.Normal);
+        choice.SetTitleTextAttributes(new UIStringAttributes { ForegroundColor = PrayerTheme.SelectionInk }, UIControlState.Selected);
+        choice.HeightAnchor.ConstraintGreaterThanOrEqualTo(44).Active = true;
+        choice.ValueChanged += (_, _) => select(choice.SelectedSegment == 1);
+        return choice;
     }
 
     private void UpdateLocationMode()
@@ -78,7 +105,7 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         {
             LocationStatus.Denied or LocationStatus.Unavailable or LocationStatus.NoCity => location.StatusText,
             LocationStatus.Approximate when location.Suggestion is { } city =>
-                T($"Åbn Skift sted for at bekræfte {city.Name}.", $"Open Change location to confirm {city.Name}."),
+                T($"Bekræft {city.Name} i stedvælgeren.", $"Confirm {city.Name} in the location picker."),
             _ => location.Enabled ? T("Automatisk placering er slået til.", "Automatic location is on.")
                 : T("Automatisk placering er slået fra.", "Automatic location is off.")
         };
@@ -86,7 +113,12 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
 
     private UIStackView ReminderRow(string title, bool early)
     {
-        var toggle = new UISwitch { On = early ? State.EarlyReminder : State.PrayerReminder, AccessibilityLabel = title };
+        var toggle = new UISwitch
+        {
+            On = early ? State.EarlyReminder : State.PrayerReminder,
+            OnTintColor = PrayerTheme.SwitchOn,
+            AccessibilityLabel = title
+        };
         toggle.ValueChanged += async (_, _) =>
         {
             var enabled = toggle.On;
@@ -104,12 +136,16 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
             }
             State.SetReminder(early, enabled);
         };
-        var row = new UIStackView([Label(title), toggle])
+        var caption = Label(title);
+        caption.IsAccessibilityElement = false;
+        var row = new UIStackView([caption, toggle])
         {
             Axis = UILayoutConstraintAxis.Horizontal,
             Alignment = UIStackViewAlignment.Center,
             Spacing = 8
         };
+        row.HeightAnchor.ConstraintGreaterThanOrEqualTo(44).Active = true;
+        toggle.SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
         toggle.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
         return row;
     }
@@ -143,39 +179,47 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         openNotificationSettings.Hidden = !enabled || status.Authorization != UNAuthorizationStatus.Denied;
         retryReminders.Hidden = !enabled || !status.Incomplete && status.Authorization is not null;
 
+        reminderDetail.Hidden = true;
         if (!enabled)
         {
-            reminderStatus.Text = T("Påmindelser er slået fra.", "Reminders are off.");
+            reminderStatus.Text = T("Påmindelser er slået fra", "Reminders are off");
             return;
         }
 
-        var permission = status.Authorization switch
+        if (status.Authorization is not { } authorization || !PrayerReminders.AllowsNotifications(authorization))
         {
-            UNAuthorizationStatus.Authorized => T("iOS tillader notifikationer.", "iOS allows notifications."),
-            UNAuthorizationStatus.Provisional => T("iOS leverer notifikationer stille.", "iOS delivers notifications quietly."),
-            UNAuthorizationStatus.Denied => T("iOS blokerer notifikationer.", "iOS blocks notifications."),
-            UNAuthorizationStatus.NotDetermined => T("iOS mangler din tilladelse til notifikationer.", "iOS needs your permission to send notifications."),
-            _ => T("Notifikationstilladelsen kunne ikke bekræftes.", "Notification permission could not be confirmed.")
-        };
-        if (status.Authorization is { } authorization && PrayerReminders.AllowsNotifications(authorization))
-        {
-            if (status.LastScheduled is { } due)
+            reminderStatus.Text = status.Authorization switch
             {
-                var date = LocalTime.FromUtc(due, State.Place.TimeZoneId).ToString("g", State.Culture);
-                permission += " " + T($"Planlagt antal: {status.ScheduledCount}. Sidste planlagte besked: {date}.",
-                    $"Scheduled: {status.ScheduledCount}. Last scheduled notification: {date}.");
-            }
-            else
-            {
-                permission += " " + T("Ingen kommende påmindelser er bekræftet.", "No upcoming reminders are confirmed.");
-            }
-            if (status.Incomplete)
-            {
-                permission += " " + T("Nogle påmindelser kunne ikke planlægges.", "Some reminders could not be scheduled.");
-            }
-            permission += " " + T("Åbn appen jævnligt for at opdatere påmindelserne.", "Open the app regularly to refresh reminders.");
+                UNAuthorizationStatus.Denied => T("Blokeret af iOS", "Blocked by iOS"),
+                UNAuthorizationStatus.NotDetermined => T("Tilladelse kræves", "Permission needed"),
+                _ => T("Tilladelse kunne ikke bekræftes", "Permission could not be confirmed")
+            };
+            return;
         }
-        reminderStatus.Text = permission;
+
+        var count = status.ScheduledCount;
+        var confirmed = count == 1 ? T("1 bekræftet påmindelse", "1 confirmed reminder")
+            : T($"{count} bekræftede påmindelser", $"{count} confirmed reminders");
+        reminderStatus.Text = status.Incomplete ? T("Ufuldstændig tidsplan", "Schedule incomplete")
+            : count == 0 ? T("Ingen bekræftede påmindelser", "No confirmed reminders") : confirmed;
+
+        var details = new List<string>();
+        if (status.Incomplete)
+        {
+            details.Add(confirmed);
+        }
+        if (status.LastScheduled is { } due)
+        {
+            var local = LocalTime.FromUtc(due, State.Place.TimeZoneId).ToString("g", State.Culture);
+            details.Add(T($"Sidste påmindelse {local}.", $"Last reminder {local}."));
+        }
+        if (authorization == UNAuthorizationStatus.Provisional)
+        {
+            details.Add(T("iOS leverer beskeder stille.", "iOS delivers notifications quietly."));
+        }
+        details.Add(T("Åbn appen jævnligt for at opdatere påmindelserne.", "Open the app regularly to refresh reminders."));
+        reminderDetail.Text = string.Join("\n", details);
+        reminderDetail.Hidden = false;
     }
 
     private void ShowAngles()
