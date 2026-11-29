@@ -59,6 +59,10 @@ public sealed class PrayerPlaceDirectory
             : null);
     }
 
+    public IEnumerable<PrayerPlace> NamedPlaces => searchable
+        .Where(entry => entry.Place.PostalCode is null)
+        .Select(entry => entry.Place);
+
     public PrayerCity? FindNearestCity(double latitude, double longitude)
     {
         if (!double.IsFinite(latitude) || latitude is < -90 or > 90 ||
