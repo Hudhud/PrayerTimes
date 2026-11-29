@@ -1,6 +1,7 @@
 @model Web.ViewModels.PrayerListViewModel
 @using Application.Calendars
 @using System.Globalization
+@using Web.ViewModels
 @{
     var date = DateOnly.FromDateTime(Model.Day.Date);
     var prayers = PrayerDay.Events(Model.Day, Model.Hanafi).ToList();
@@ -13,6 +14,8 @@
     @foreach (var prayer in prayers)
     {
         var stage = prayer == Model.Current ? "current" : prayer == Model.Next ? "next" : null;
+        var isTwilight = prayer.Name is "Fajr" or "Isha";
+        var missingBoundary = PrayerListViewModel.MissingTwilightBoundary(Model.Day, prayer.Name);
         <div data-prayer-stage="@stage" class="@(prayer.Name == "Solopgang" ? "sunrise-tile" : null)">
             <dt>@(prayer.Name == "Solopgang" ? T("Solopgang", "Sunrise") : prayer.Name)</dt>
             <dd>
@@ -27,16 +30,16 @@
                 else if (Model.InlineSunrise)
                 {
                     <span aria-hidden="true">—</span>
-                    <small class="bright-night-explanation"><a asp-action="Method" asp-fragment="lyse-naetter">@(Model.Day.HasUnavailableSunEvents ? T("Ikke tilgængelig", "Time unavailable") : T("Lyse nætter", "Bright nights"))</a></small>
+                    <small class="bright-night-explanation"><a asp-action="Method" asp-fragment="lyse-naetter">@(missingBoundary ?? (isTwilight ? T("Lyse nætter", "Bright nights") : T("Ikke tilgængelig", "Time unavailable")))</a></small>
                 }
                 else if (Model.ExplainBrightNights)
                 {
                     <span aria-hidden="true">- -</span>
-                    <small class="bright-night-explanation">@(Model.Day.HasUnavailableSunEvents ? T("Tiden kan ikke beregnes.", "The time cannot be calculated.") : T("Solens vinkel nås ikke.", "The sun does not reach the required angle.")) <a asp-action="Method" asp-fragment="lyse-naetter">@T("Læs om lyse nætter", "About unavailable times")</a>.</small>
+                    <small class="bright-night-explanation">@(missingBoundary is not null ? missingBoundary + "." : isTwilight ? T("Solens vinkel nås ikke.", "The sun does not reach the required angle.") : T("Tiden kan ikke beregnes.", "The time cannot be calculated.")) <a asp-action="Method" asp-fragment="lyse-naetter">@T(isTwilight && missingBoundary is null ? "Læs om lyse nætter" : "Læs om manglende tider", "About unavailable times")</a>.</small>
                 }
                 else
                 {
-                    <partial name="_BrightNightTime" model="Model.Day.HasUnavailableSunEvents" />
+                    <partial name="_BrightNightTime" model="(isTwilight, missingBoundary)" />
                 }
                 @if (stage is not null)
                 {

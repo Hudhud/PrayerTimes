@@ -75,10 +75,10 @@ public sealed class WorldwidePrayerTimesTests
     [Theory]
     [InlineData(6, 21)]
     [InlineData(12, 21)]
-    public void PolarDaysKeepAvailablePrayersAndLeaveMissingSolarEventsBlank(int month, int day)
+    public void PolarDaysKeepAvailablePrayersAndLeaveTwilightTimesBlank(int month, int day)
     {
         var date = new DateOnly(2026, month, day);
-        var timetable = calculator.Calculate(date, 69.6492, 18.9553, timeZoneId: "Europe/Oslo");
+        var timetable = new LocalPrayerSchedule(Tromso).Day(date);
 
         PrayerInstantAssertions.AssertValid(timetable);
         Assert.True(timetable.HasUnavailableTimes);
@@ -86,6 +86,15 @@ public sealed class WorldwidePrayerTimesTests
         var events = PrayerDay.Events(timetable);
         Assert.NotNull(events.Single(prayer => prayer.Name == "Dhuhr").StartsAt);
         Assert.Null(events.Single(prayer => prayer.Name == "Maghrib").StartsAt);
+        Assert.Null(events.Single(prayer => prayer.Name == "Fajr").StartsAt);
+        Assert.Null(events.Single(prayer => prayer.Name == "Isha").StartsAt);
+
+        var midnight = LocalTime.At(date, TimeOnly.MinValue, Tromso.TimeZoneId);
+        var calendar = Encoding.UTF8.GetString(PrayerCalendarExport.Create(Tromso, [timetable], false, midnight));
+        var uidPrefix = $"UID:{Tromso.Slug}-{date:yyyy-MM-dd}-";
+        Assert.Contains(uidPrefix + "dhuhr@", calendar);
+        Assert.DoesNotContain(uidPrefix + "fajr@", calendar);
+        Assert.DoesNotContain(uidPrefix + "isha@", calendar);
     }
 
     [Fact]
