@@ -8,6 +8,7 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
 {
     protected PrayerAppState State { get; } = state;
     protected UIStackView Content { get; private set; } = null!;
+    protected virtual int MinimumContentWidth => 0;
     protected string T(string danish, string english) => State.Text(danish, english);
     protected string LocationTimeLabel => State.Place.CountryCode == "DK"
         ? T("Dansk lokal tid", "Local time in Denmark")
@@ -25,6 +26,7 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
         View.AddSubview(scroll);
         scroll.AddSubview(Content);
         var safeArea = View.SafeAreaLayoutGuide;
+        var preferredWidth = Content.WidthAnchor.ConstraintEqualTo(scroll.FrameLayoutGuide.WidthAnchor, multiplier: 1, constant: -32);
         NSLayoutConstraint.ActivateConstraints([
             scroll.TopAnchor.ConstraintEqualTo(safeArea.TopAnchor),
             scroll.BottomAnchor.ConstraintEqualTo(safeArea.BottomAnchor),
@@ -32,10 +34,18 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
             scroll.TrailingAnchor.ConstraintEqualTo(safeArea.TrailingAnchor),
             Content.TopAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.TopAnchor, 16),
             Content.BottomAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.BottomAnchor, -24),
-            Content.LeadingAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.LeadingAnchor, 16),
-            Content.TrailingAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.TrailingAnchor, -16),
-            Content.WidthAnchor.ConstraintEqualTo(scroll.FrameLayoutGuide.WidthAnchor, multiplier: 1, constant: -32)
+            scroll.ContentLayoutGuide.WidthAnchor.ConstraintEqualTo(scroll.FrameLayoutGuide.WidthAnchor),
+            Content.CenterXAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.CenterXAnchor),
+            Content.WidthAnchor.ConstraintLessThanOrEqualTo(scroll.FrameLayoutGuide.WidthAnchor)
         ]);
+        if (MinimumContentWidth > 0)
+        {
+            var minimumWidth = Content.WidthAnchor.ConstraintGreaterThanOrEqualTo(MinimumContentWidth);
+            minimumWidth.Priority = 999;
+            minimumWidth.Active = true;
+            preferredWidth.Priority = (float)UILayoutPriority.DefaultHigh;
+        }
+        preferredWidth.Active = true;
         Render();
     }
 
@@ -74,18 +84,13 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
         return label;
     }
 
-    protected UIStackView PlaceHeader(string? subtitle = null, bool prominent = false)
+    protected UIStackView PlaceHeader(bool prominent = false)
     {
         var city = RowButton(State.Place.Name, OpenPlaces, style: prominent ? UIFontTextStyle.LargeTitle : UIFontTextStyle.Title2);
         city.AccessibilityTraits |= UIAccessibilityTrait.Header;
         city.AccessibilityLabel = T($"Skift sted. Nuværende sted er {State.Place.Name}.",
             $"Change location. Current location is {State.Place.Name}.");
-        var header = new UIStackView([city]) { Axis = UILayoutConstraintAxis.Vertical, Spacing = 0 };
-        if (subtitle is not null)
-        {
-            header.AddArrangedSubview(MutedLabel(subtitle, UIFontTextStyle.Subheadline));
-        }
-        return header;
+        return new UIStackView([city]) { Axis = UILayoutConstraintAxis.Vertical, Spacing = 0 };
     }
 
     protected static UIButton RowButton(string title, Action action, string systemImage = "chevron.right",
@@ -183,7 +188,9 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
             time.SetContentHuggingPriority((float)UILayoutPriority.DefaultHigh, UILayoutConstraintAxis.Horizontal);
             var row = new UIStackView([title, time])
             {
-                Axis = UILayoutConstraintAxis.Horizontal, Alignment = UIStackViewAlignment.FirstBaseline, Spacing = 8
+                Axis = UILayoutConstraintAxis.Horizontal, Alignment = UIStackViewAlignment.FirstBaseline, Spacing = 8,
+                IsAccessibilityElement = true, AccessibilityTraits = UIAccessibilityTrait.StaticText,
+                AccessibilityLabel = PrayerAccessibilityLabel(prayer, day.Date)
             };
             list.AddArrangedSubview(row);
         }
@@ -192,6 +199,13 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
             list.AddArrangedSubview(UnavailableTimesNote());
         }
         return list;
+    }
+
+    protected string PrayerAccessibilityLabel(PrayerEvent prayer, DateTime date, string? status = null)
+    {
+        var value = prayer.Time ?? T("Tidspunktet er ikke tilgængeligt", "Time unavailable");
+        var nextDay = prayer.StartsAt?.Date > date ? T("Næste døgn", "Next day") : null;
+        return string.Join(", ", new[] { prayer.Name, value, status, nextDay }.OfType<string>());
     }
 
     protected string DateText(DateOnly date) =>

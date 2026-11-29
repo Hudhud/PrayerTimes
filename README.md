@@ -32,9 +32,15 @@ npm test
 
 The deployment publishes a self-contained Windows x86 build for the ASP.NET Core IIS hosting module. The website uses the shipped place index and caches timetables by coordinates, time zone, date, and Fajr and Isha angles. Logs go outside `wwwroot` and stay out of Git and the publish bundle.
 
-After deployment, CI opens the public site and verifies the prayer times, postcode picker and calculation method. To roll back one release, revert its squash commit through a pull request so verification and deployment run again. A revert leaves the public place URLs and preference cookies usable by the earlier local release.
+CI publishes the locked Windows release once and keeps the revision-labelled package with the workflow run. The production job deploys that package, then CI checks the public prayer times, postcode picker and calculation method. See [Web release recovery](docs/web-release-recovery.md) for failed deployments and restoring a known-good package.
 
 Use the [mobile beta release guide](docs/mobile-beta-releases.md) to set up GitHub Actions for Google Play Internal testing and TestFlight.
+
+## Website analytics
+
+Google Analytics is off by default. Before enabling it, the property owner must turn off Enhanced Measurement on the web stream, disable automatic event detection on the Google tag, and review connected tags and destinations for any additional collection. In authorized staging, set `Analytics__MeasurementId` to the test stream ID and `Analytics__Enabled=true`. Exercise Danish and English timetable and search pages, internal navigation, the place picker, and consent withdrawal. Verify that the page details in measurement requests use broad categories, generic titles and at most a site origin as referrer. Check the query string, event parameters, and request headers for place slugs, postcodes, search terms, and full visitor URLs.
+
+After verification, set `Analytics__Enabled=true` in the hosting environment to load the tag for visitors who have allowed analytics. The local Playwright server enables this setting for the consent tests and those tests intercept third-party requests. If the verification fails or has to be repeated after a tag setting changes, turn off measurement with `Analytics__Enabled=false`.
 
 ## Evaluate local prayer-time calculations
 
@@ -74,6 +80,6 @@ Worldwide city search adds the GeoNames [cities5000 export](https://download.geo
 python3 Tools/PlaceData/import_world_cities.py cities5000.zip countryInfo.txt admin1CodesASCII.txt Web/wwwroot/data/prayer-cities-world.json
 ```
 
-Both importers check IDs, coverage, coordinates and time zones before writing. Verify the shipped files with `python3 -B Tools/PlaceData/validate_catalogs.py Web/wwwroot/data`. Record the source download dates or SHA-256 checksums when refreshing either snapshot. The website versions the catalog URLs by file content and revalidates cached copies. Deploy or roll back the snapshot and website together.
+Both importers check IDs, coverage, coordinates and time zones before writing. They use Python 3.9 or later with an IANA time zone database. Install Python's `tzdata` package if your system does not provide one. Verify the shipped files with `python3 -B Tools/PlaceData/validate_catalogs.py Web/wwwroot/data`. Record the source download dates or SHA-256 checksums when refreshing either snapshot. Deploy or roll back the snapshots and website together.
 
-City and postal-code suggestions use the server's copy of the indexes. For geolocation, the browser loads the index and opens the nearest named place's shareable URL. After the user enables that mode, the browser can update the place when they return, while it still has location permission. The user can turn off automatic location or choose a place manually.
+City and postal-code suggestions use the server's copy of the indexes. For geolocation, the browser downloads a compressed catalog with the IDs, names and coordinates of named places. The server generates it from the same snapshots used for routes and sends a content-based ETag so browsers can revalidate it across releases. The browser matches the user's coordinates locally and opens the nearest named place's shareable URL. After the user enables that mode, the browser can update the place when they return, while it still has location permission. The user can turn off automatic location or choose a place manually.

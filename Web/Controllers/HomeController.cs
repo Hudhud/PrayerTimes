@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -29,6 +28,7 @@ public sealed class HomeController(
     private const string AsrCookie = "salahtimes-asr";
     private const string AnglesCookie = "salahtimes-angles";
     public const string AnalyticsCookie = "salahtimes-statistics";
+    public const string AnalyticsRevocationCookie = "salahtimes-statistics-revoked";
     private static readonly string[] PrayerNames = ["Fajr", "Solopgang", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
     [HttpGet("/")]
@@ -297,24 +297,36 @@ public sealed class HomeController(
     private async Task<IReadOnlyList<DailyPrayerTimes>> LoadCalendarDaysAsync(PrayerCity city, DateOnly from, DateOnly until, bool hanafi,
         TwilightAngles angles, CancellationToken cancellationToken)
     {
+        DailyPrayerTimes[] days;
+        string? failureType = null;
         try
         {
             var rows = await prayerTimes.GetDaysAsync(city, from, until, cancellationToken, angles);
-            return ValidDays(rows, hanafi).Where(entry => entry.Key >= from && entry.Key < until)
+            days = ValidDays(rows, hanafi).Where(entry => entry.Key >= from && entry.Key < until)
                 .OrderBy(entry => entry.Key).Select(entry => entry.Value).ToArray();
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "Could not load the timetable for {City} from {From} until {Until}", city.Slug, from, until);
-            return [];
+            failureType = exception.GetType().Name;
+            days = [];
         }
+
+        var expectedDays = until.DayNumber - from.DayNumber;
+        if (days.Length != expectedDays)
+        {
+            logger.LogWarning("Incomplete timetable for {RouteCategory}. Expected {ExpectedDays} days, received {ActualDays} usable days. Request {RequestId}. Failure type {FailureType}",
+                RequestDiagnostics.RouteCategory(ControllerContext.ActionDescriptor.ActionName), expectedDays, days.Length,
+                RequestDiagnostics.RequestId(HttpContext), failureType);
+        }
+
+        return days;
     }
 
     private async Task<DailyPrayerTimesViewModel> LoadTodayAsync(PrayerCity city, DateTimeOffset now, bool hanafi,
         TwilightAngles angles, CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(now.Date);
-        var requestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
+        var requestId = RequestDiagnostics.RequestId(HttpContext);
         try
         {
             var rows = await prayerTimes.GetDaysAsync(city, today.AddDays(-1), today.AddDays(2), cancellationToken, angles);
@@ -327,12 +339,13 @@ public sealed class HomeController(
                 return new DailyPrayerTimesViewModel(city, now, todayRow, current, next, brightNights, null, hanafi, angles);
             }
 
-            logger.LogWarning("No valid prayer times for {City}, {Date}. Request {RequestId}", city.Slug, today, requestId);
+            logger.LogWarning("No valid daily prayer times for {RouteCategory}. Request {RequestId}",
+                RequestDiagnostics.RouteCategory(ControllerContext.ActionDescriptor.ActionName), requestId);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "Could not load prayer times for {City}, {Date}. Request {RequestId}",
-                city.Slug, today, requestId);
+            logger.LogError("Could not load daily prayer times for {RouteCategory}. Request {RequestId}. Failure type {FailureType}",
+                RequestDiagnostics.RouteCategory(ControllerContext.ActionDescriptor.ActionName), requestId, exception.GetType().Name);
         }
 
         Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
@@ -358,8 +371,12 @@ public sealed class HomeController(
 
         Response.Cookies.Append(AnalyticsCookie, choice, PreferenceCookie());
 
+        // An open page can observe withdrawal without reading or updating the consent cookie.
+        var revocationOptions = PreferenceCookie();
+        revocationOptions.HttpOnly = false;
         if (choice == "no")
         {
+            Response.Cookies.Append(AnalyticsRevocationCookie, "1", revocationOptions);
             foreach (var key in Request.Cookies.Keys.Where(key => key == "_ga" || key.StartsWith("_ga_", StringComparison.Ordinal)))
             {
                 Response.Cookies.Delete(key, new CookieOptions { Path = "/" });
@@ -368,6 +385,10 @@ public sealed class HomeController(
                     Response.Cookies.Delete(key, new CookieOptions { Path = "/", Domain = "salahtimes.dk" });
                 }
             }
+        }
+        else
+        {
+            Response.Cookies.Delete(AnalyticsRevocationCookie, revocationOptions);
         }
 
         return Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Privacy));
@@ -404,7 +425,7 @@ public sealed class HomeController(
         }
 
         Response.StatusCode = StatusCodes.Status500InternalServerError;
-        var requestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
+        var requestId = RequestDiagnostics.RequestId(HttpContext);
         return View(new CustomErrorViewModel(SiteLanguage.T("Siden kunne ikke indlæses. Prøv igen om lidt.",
             "The page could not be loaded. Please try again shortly."), requestId));
     }

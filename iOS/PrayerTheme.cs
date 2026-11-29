@@ -32,7 +32,7 @@ internal static class PrayerTheme
 
 internal sealed class PrayerPanel : UIStackView
 {
-    private readonly UIColor outline;
+    private UIColor outline;
     private readonly CAGradientLayer? gradient;
 
     public PrayerPanel(UIColor surface, UIColor outline, int radius, int inset, bool nextPrayer = false)
@@ -65,5 +65,12 @@ internal sealed class PrayerPanel : UIStackView
         {
             gradient.Frame = Bounds;
         }
+    }
+
+    public void UpdateAppearance(UIColor surface, UIColor border)
+    {
+        BackgroundColor = surface;
+        outline = border;
+        SetNeedsLayout();
     }
 }

@@ -156,7 +156,7 @@ public sealed partial class MainActivity
     private void AddPlaceSearch()
     {
         AddSectionTitle(T("Søg efter by eller dansk postnummer", "Search by city or Danish postcode"), top: 8);
-        var input = new EditText(this)
+        var input = placeSearch = new EditText(this)
         {
             Hint = T("By eller dansk postnummer", "City or Danish postcode"), TextSize = 16,
             InputType = InputTypes.ClassText | InputTypes.TextFlagCapWords,

@@ -58,7 +58,8 @@ public sealed partial class MainActivity
             return;
         }
 
-        if (screen is Screen.Places or Screen.Method || positionListener is not null || locationPermissionPending ||
+        if (screen is Screen.Places or Screen.Method || !string.IsNullOrWhiteSpace(placeSearch?.Text) ||
+            positionListener is not null || locationPermissionPending ||
             !PrayerLocationReceiver.UsesAutomaticLocation(preferences) ||
             (lastLocationAttempt is { } previous && SystemClock.ElapsedRealtime() - previous < RetryIntervalMilliseconds))
         {
@@ -117,6 +118,11 @@ public sealed partial class MainActivity
         }
         if (requestCode != LocationPermissionRequest)
         {
+            return;
+        }
+        if (!locationPermissionPending)
+        {
+            UpdateLocationPanel();
             return;
         }
 
@@ -242,6 +248,12 @@ public sealed partial class MainActivity
 
     private void CancelLocationLookup()
     {
+        if (locationPermissionPending)
+        {
+            locationPermissionPending = false;
+            locationStatus = null;
+            UpdateLocationPanel();
+        }
         if (positionListener is not { } listener)
         {
             return;

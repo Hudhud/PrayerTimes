@@ -39,8 +39,11 @@
 
     <section aria-labelledby="privacy-heading">
         <h2 id="privacy-heading">@T("Privatliv og statistik", "Privacy and analytics")</h2>
-        <p>@T("Med dit samtykke bruger vi Google Analytics til at se, hvor ofte siden bliver brugt.",
-            "With your consent, we use Google Analytics to see how often the site is used.")</p>
+        @if (SiteConfiguration.GetValue<bool>("Analytics:Enabled"))
+        {
+            <p>@T("Med dit samtykke bruger vi Google Analytics til at tælle besøg og sidevisninger efter sidetype.",
+                "With your consent, we use Google Analytics to count visits and page views by page category.")</p>
+        }
         <partial name="_StatisticsPreference" model="Model.ReturnUrl" />
         <p><a asp-action="Privacy">@T("Læs om privatliv", "Read about privacy")</a></p>
     </section>

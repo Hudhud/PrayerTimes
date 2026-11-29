@@ -16,9 +16,12 @@
     <h2>@T("Offline bønnetider", "Offline prayer times")</h2>
     <p>@T("Når du gemmer syv dages tider offline, gemmer browseren bønneplanen med sted, Asr-metode, vinkler og datoer på enheden. Den nyeste plan for hvert sprog erstatter den forrige.",
         "When you save seven days offline, your browser stores the timetable on your device with the place, Asr method, angles, and dates. The latest timetable for each language replaces the previous one.")</p>
+    <h2>@T("Driftslogfiler", "Operational logs")</h2>
+    <p>@T("For at finde fejl og langsomme svar registrerer webstedet typen af side, HTTP-metode, statuskode, svartid og et id for hver anmodning. Webstedet opretter en ny driftslogfil hver dag eller når den aktuelle fil når størrelsesgrænsen. Som standard gemmes op til 30 filer.",
+        "To diagnose errors and slow responses, the website records the page category, HTTP method, status code, response time, and a request ID. The website starts a new application log file each day or when the current file reaches its size limit. It keeps up to 30 files by default.")</p>
     <h2>Google Analytics</h2>
-    <p>@T("Hvis du siger ja, bruger vi Google Analytics til at se antal besøg og viste sider. Google Analytics kan gemme sine målingscookies i op til 180 dage. Du kan ændre dit valg her. Hvis du trækker dit samtykke tilbage, stopper målingen fra næste sidevisning.",
-        "If you agree, we use Google Analytics to count visits and page views. Google Analytics can store measurement cookies for up to 180 days. You can change your choice here. If you withdraw consent, measurement stops with the next page view.")</p>
+    <p>@T("Når besøgsstatistik er slået til, bruger vi med dit samtykke Google Analytics til at tælle besøg og sidevisninger. Vi sender generelle sidetyper som bønnetider og stedsøgning til Google. Sidetypen indeholder ingen byer, postnumre eller søgeord. Google Analytics kan gemme sine målingscookies i op til 180 dage. Du kan stoppe målingen ved at vælge Afvis.",
+        "When visitor analytics is enabled, we use Google Analytics with your consent to count visits and page views. We send Google broad page categories such as timetables and place search. These categories contain no cities, postcodes or search terms. Google Analytics can store measurement cookies for up to 180 days. You can stop measurement by choosing Decline.")</p>
     <p><a href="https://policies.google.com/technologies/partner-sites?hl=@T("da", "en")">@T("Sådan bruger Google oplysninger fra websteder", "How Google uses information from websites")</a></p>
     <partial name="_StatisticsPreference" model='Url.Action("Privacy")' />
     <h2 id="apps">@T("Salah Times til Android", "Salah Times for Android")</h2>

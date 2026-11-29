@@ -1,5 +1,4 @@
 @model Web.ViewModels.PlacePickerViewModel
-@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersions
 <div class="place-picker" data-place-picker>
     <label for="place-query">@T("By eller postnummer", "City or Danish postcode")</label>
     <div class="place-controls">
@@ -27,8 +26,7 @@
             <button class="button place-search-button" type="submit">@T("Søg", "Search")</button>
         </form>
         <button class="button location-button" type="button" data-use-location
-                data-catalog="@FileVersions.AddFileVersionToPath(Context.Request.PathBase, Url.Content("~/data/prayer-places.json"))"
-                data-world-catalog="@FileVersions.AddFileVersionToPath(Context.Request.PathBase, Url.Content("~/data/prayer-cities-world.json"))"
+                data-nearby-catalog="@Url.Content("~" + Web.Services.NearbyPlaceCatalog.Path)"
                 data-place-base="@Url.Content("~/")"
                 data-return-to-settings="@Model.ReturnToSettings.ToString().ToLowerInvariant()"
                 hidden>@T("Brug min placering", "Use my location")</button>

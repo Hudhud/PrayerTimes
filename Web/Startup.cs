@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Serilog;
 using Web.Services;
 
 namespace Web;
@@ -30,10 +29,13 @@ public sealed class Startup
         });
         services.AddSingleton<DanishPrayerTimeCalculator>();
         services.AddSingleton<IPrayerTimeService, LocalPrayerTimeService>();
+        services.AddSingleton<NearbyPlaceCatalog>();
     }
 
     public void Configure(IApplicationBuilder app, IWebHostEnvironment environment)
     {
+        app.UseMiddleware<RequestDiagnostics>();
+
         if (environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
@@ -43,7 +45,6 @@ public sealed class Startup
             app.UseHsts();
         }
 
-        app.UseSerilogRequestLogging();
         app.UseHttpsRedirection();
         app.UsePathBase("/en");
         var localization = new RequestLocalizationOptions()
@@ -85,6 +86,15 @@ public sealed class Startup
             }
         });
         app.UseRouting();
-        app.UseEndpoints(endpoints => endpoints.MapControllers());
+        app.UseEndpoints(endpoints =>
+        {
+            endpoints.MapControllers();
+            endpoints.MapGet(NearbyPlaceCatalog.Path, (HttpContext context, NearbyPlaceCatalog catalog) =>
+            {
+                context.Response.Headers.CacheControl = "public, no-cache";
+                context.Response.Headers.Vary = "Accept-Encoding";
+                return Results.File(catalog.Bytes, "application/json", entityTag: catalog.ETag);
+            });
+        });
     }
 }
