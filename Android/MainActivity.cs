@@ -52,6 +52,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
     private LinearLayout root = null!;
     private LinearLayout content = null!;
     private ScrollView scroll = null!;
+    private EditText? placeSearch;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -72,7 +73,6 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
             returnScreen = (Screen)savedInstanceState.GetInt("return-screen");
             returnScrollPosition = savedInstanceState.GetInt("return-scroll");
             solarEventHelp = savedInstanceState.GetBoolean("solar-event-help");
-            locationPermissionPending = savedInstanceState.GetBoolean("location-permission-pending");
             if (DateOnly.TryParseExact(savedInstanceState.GetString("month"), "yyyy-MM-dd",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var savedMonth))
             {
@@ -92,6 +92,12 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         Window?.SetSoftInputMode(SoftInput.AdjustResize);
         SetContentView(root);
         Show(screen, jumpToSelected: screen == Screen.Calendar, scrollPosition: savedInstanceState?.GetInt("scroll-position"));
+        if (placeSearch is { } input && savedInstanceState?.GetString("place-query") is { Length: > 0 } query)
+        {
+            // TextChanged rebuilds the results before the saved scroll position is applied after layout.
+            input.Text = query;
+            input.SetSelection(query.Length);
+        }
     }
 
     protected override void OnStart()
@@ -122,13 +128,12 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
 
     protected override void OnSaveInstanceState(Bundle outState)
     {
-        var primary = screen is Screen.Places or Screen.Method ? returnScreen : screen;
-        outState.PutInt("screen", (int)primary);
-        outState.PutBoolean("location-permission-pending", locationPermissionPending);
+        outState.PutInt("screen", (int)screen);
         outState.PutInt("return-screen", (int)returnScreen);
         outState.PutInt("return-scroll", returnScrollPosition);
         outState.PutBoolean("solar-event-help", solarEventHelp);
         outState.PutInt("scroll-position", scroll.ScrollY);
+        outState.PutString("place-query", placeSearch?.Text);
         outState.PutString("month", month.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         outState.PutString("day", selectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         base.OnSaveInstanceState(outState);
@@ -159,6 +164,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
     {
         screen = target;
         locationPanel = null;
+        placeSearch = null;
         root.RemoveAllViews();
         root.AddView(screen == Screen.Calendar && HasSelectedPlace ? BuildCalendarHeader() : BuildHeader(), MatchWidth());
         scroll = new ScrollView(this) { FillViewport = true };
