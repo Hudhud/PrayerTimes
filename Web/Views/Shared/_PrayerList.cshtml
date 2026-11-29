@@ -13,18 +13,32 @@
 <dl class="prayer-list">
     @foreach (var prayer in prayers)
     {
-        var stage = prayer == Model.Current ? "current" : prayer == Model.Next ? "next" : null;
+        var current = PrayerDay.CurrentForTodayTile(prayer, Model.Current);
+        var carried = current is not null && current != prayer;
+        var stage = current is not null ? "current" : prayer == Model.Next ? "next" : null;
+        var status = current?.StartsAt?.Date < Model.Day.Date ? T("Nu · I går", "Now · Yesterday") : T("Nu", "Now");
         var isTwilight = prayer.Name is "Fajr" or "Isha";
         var missingBoundary = PrayerListViewModel.MissingTwilightBoundary(Model.Day, prayer.Name);
         <div data-prayer-stage="@stage" class="@(prayer.Name == "Solopgang" ? "sunrise-tile" : null)">
             <dt>@(prayer.Name == "Solopgang" ? T("Solopgang", "Sunrise") : prayer.Name)</dt>
-            <dd>
+            @if (carried && current?.StartsAt is { } ongoingStart)
+            {
+                <dd class="ongoing-reading">
+                    <time datetime="@ongoingStart.ToString("o", CultureInfo.InvariantCulture)">@current.Time</time>
+                    <small class="prayer-stage prayer-stage-current" data-live-stage>@status</small>
+                </dd>
+            }
+            <dd class="@(carried ? "planned-reading" : null)">
+                @if (carried)
+                {
+                    <span class="planned-day">@(prayer.StartsAt?.Date > Model.Day.Date ? T("Næste døgn", "Next day") : T("I dag", "Today"))</span>
+                }
                 @if (prayer.StartsAt is { } start)
                 {
                     <time datetime="@start.ToString("o", CultureInfo.InvariantCulture)">@prayer.Time</time>
                     @if (DateOnly.FromDateTime(start.Date) != date)
                     {
-                        <small>@T("Næste døgn", "Next day")</small>
+                        <small class="day-offset">@T("Næste døgn", "Next day")</small>
                     }
                 }
                 else if (Model.InlineSunrise)
@@ -41,9 +55,9 @@
                 {
                     <partial name="_BrightNightTime" model="(isTwilight, missingBoundary)" />
                 }
-                @if (stage is not null)
+                @if (stage is not null && !carried)
                 {
-                    <small class="prayer-stage prayer-stage-@stage" data-live-stage>@(stage == "current" ? T("Nu", "Now") : T("Næste", "Next"))</small>
+                    <small class="prayer-stage prayer-stage-@stage" data-live-stage>@(stage == "current" ? status : T("Næste", "Next"))</small>
                 }
             </dd>
         </div>

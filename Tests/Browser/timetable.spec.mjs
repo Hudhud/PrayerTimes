@@ -681,9 +681,13 @@ test('at Danish midnight delayed previous-day data cannot make historical times 
             .replace(/data-midnight="[^"]+"/, 'data-midnight="2026-11-29T23:00:00Z"')
             .replace(/(<p class="today-context">[\s\S]*?<time datetime=")[^"]+"[^<]+/,
                 (_, prefix) => `${prefix}2026-11-29">søndag 29. november 2026`)
-            .replace(/<span[^>]+data-current-summary=[\s\S]*?<\/span>/, '')
-            .replace(/(<p class="today-context">[\s\S]*?)(<\/p>)/, (_, context, end) => `${context}
-                <span data-current-summary="listed" data-overnight-until="2026-11-29T23:00:15Z" hidden>Nu · Isha</span>${end}`);
+            .replace(/data-current-date="[^"]*"/, 'data-current-date="2026-11-29"')
+            .replace(/data-overnight-until="[^"]*"/, 'data-overnight-until="2026-11-29T23:00:15Z"')
+            .replace(/<dl class="prayer-list">[\s\S]*?<\/dl>/, `<dl class="prayer-list">
+                <div data-prayer-stage="current"><dt>Isha</dt>
+                    <dd><time datetime="2026-11-29T17:54:00+01:00">17:54</time>
+                    <small class="prayer-stage prayer-stage-current" data-live-stage>Nu</small></dd></div>
+                </dl>`);
         previousDayHtml = body;
         await route.fulfill({ response, body });
     });
@@ -698,9 +702,10 @@ test('at Danish midnight delayed previous-day data cannot make historical times 
 
     await page.goto('/koebenhavn?month=2026-11');
     const dates = page.locator('.today-context time');
-    const current = page.locator('[data-current-summary]');
+    const isha = page.locator('.today .prayer-list > div').filter({ hasText: 'Isha' });
+    const current = isha.locator('[data-live-stage]');
     await expect(dates).toHaveAttribute('datetime', '2026-11-29');
-    await expect(current).toBeHidden();
+    await expect(current).toHaveText('Nu');
     await page.clock.fastForward(3000);
     await expect(page.getByText(/Du ser de senest hentede tider for i dag/)).toBeVisible();
     await page.clock.fastForward(15000);
@@ -714,9 +719,55 @@ test('at Danish midnight delayed previous-day data cannot make historical times 
     await expect(page.locator('.current-day').first()).toHaveAttribute('data-calendar-date', '2026-11-30');
     await expect(page.getByText('Dagens bønnetider kunne ikke hentes.')).toBeVisible();
     await expect(current).toBeVisible();
-    await expect(current).toHaveText('Nu · Isha');
+    await expect(isha).toHaveAttribute('data-prayer-stage', 'current');
+    await expect(current).toHaveText('Nu · I går');
     await page.clock.fastForward(12000);
     await expect(current).toBeHidden();
+    await expect(isha).not.toHaveAttribute('data-prayer-stage');
+    await expect(isha.locator('time')).toHaveText('17:54');
+});
+
+test('a current Isha from yesterday gives its tile back to today’s scheduled time at Fajr', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-11-30T04:56:45Z') });
+    await page.clock.pauseAt(new Date('2026-11-30T04:56:50Z'));
+    await page.route('**/en/koebenhavn', async route => {
+        const response = await route.fetch();
+        const body = (await response.text())
+            .replace(/data-today="[^"]+"/, 'data-today="2026-11-30"')
+            .replace(/data-rendered-at="[^"]+"/, 'data-rendered-at="2026-11-30T04:56:50Z"')
+            .replace(/data-refresh-at="[^"]+"/, 'data-refresh-at="2026-11-30T04:56:51Z"')
+            .replace(/data-midnight="[^"]+"/, 'data-midnight="2026-11-30T23:00:00Z"')
+            .replace(/data-current-date="[^"]*"/, 'data-current-date="2026-11-29"')
+            .replace(/data-overnight-until="[^"]*"/, 'data-overnight-until="2026-11-30T04:57:00Z"')
+            .replace(/<dl class="prayer-list">[\s\S]*?<\/dl>/, `<dl class="prayer-list">
+                <div data-prayer-stage="current"><dt>Isha</dt>
+                    <dd class="ongoing-reading"><time datetime="2026-11-29T17:54:00+01:00">17:54</time>
+                        <small class="prayer-stage prayer-stage-current" data-live-stage>Now · Yesterday</small></dd>
+                    <dd class="planned-reading"><span class="planned-day">Today</span>
+                        <time datetime="2026-11-30T17:53:00+01:00">17:53</time></dd></div></dl>`);
+        await route.fulfill({ response, body });
+    });
+    await page.route('**/koebenhavn/i-dag?*', route => route.fulfill({ status: 503 }));
+    await page.goto('/en/koebenhavn');
+    const tile = page.locator('.today .prayer-list > div').filter({ hasText: 'Isha' });
+    const ongoing = tile.locator('.ongoing-reading');
+    const planned = tile.locator('.planned-reading');
+    await expect(ongoing).toHaveText(/17:54\s+Now · Yesterday/);
+    await expect(planned).toHaveText(/Today\s+17:53/);
+    await page.clock.fastForward(3000);
+    await expect(page.locator('[data-prayer-refresh-error]')).toBeVisible();
+    await expect(ongoing).toBeVisible();
+    await expect(planned.locator('.planned-day')).toBeVisible();
+    const highlightedColor = await tile.evaluate(el => getComputedStyle(el).backgroundColor);
+    const primarySize = await ongoing.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(await planned.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(primarySize);
+    await page.clock.fastForward(7000);
+    await expect(ongoing).toBeHidden();
+    await expect(planned.locator('.planned-day')).toBeHidden();
+    await expect(planned.locator('time')).toBeVisible();
+    await expect(tile).not.toHaveAttribute('data-prayer-stage');
+    await expect(tile).not.toHaveCSS('background-color', highlightedColor);
+    await expect(planned).toHaveCSS('font-size', `${primarySize}px`);
 });
 
 test('a saved seven-day plan can be reopened without a connection', async ({ page, context, baseURL }) => {
@@ -750,7 +801,7 @@ test('a saved seven-day plan can be reopened without a connection', async ({ pag
         await page.goto(`${origin}/aarhus`);
         const current = page.locator('.today');
         const now = await current.getAttribute('data-today');
-        const asr = await current.locator('.prayer-list > div').filter({ hasText: 'Asr' }).locator('time').textContent();
+        const asr = await current.locator('.prayer-list > div').filter({ hasText: 'Asr' }).locator('dd:not(.ongoing-reading) time').textContent();
         const background = await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor);
         await page.getByRole('button', { name: 'Gem 7 dages tider offline' }).click();
         const saved = page.getByRole('link', { name: 'Åbn gemt bønneplan' });
