@@ -12,5 +12,7 @@ for library in "$app"/*.dylib; do
     fi
 done
 
+widget="$app/PlugIns/SalahWidget.appex"
+codesign --force --sign - "$widget"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"

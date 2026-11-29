@@ -28,9 +28,16 @@ else
     cp "$source_dir/AppGroup.entitlements" "$output/widget.xcent"
 fi
 
+# Xcode embeds simulated entitlements in the simulator Mach-O. Device bundles
+# are signed later by .NET with the same identity as the containing app.
+code_signing=(CODE_SIGNING_ALLOWED=NO)
+if [[ "$sdk" == iphonesimulator ]]; then
+    code_signing=(CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-)
+fi
+
 xcodebuild -quiet -project "$source_dir/SalahWidget.xcodeproj" -target SalahWidget \
     -configuration Release -sdk "$sdk" ARCHS="$arch" ONLY_ACTIVE_ARCH=NO \
-    CODE_SIGNING_ALLOWED=NO "CONFIGURATION_BUILD_DIR=$output/products" \
+    "${code_signing[@]}" "CONFIGURATION_BUILD_DIR=$output/products" \
     "OBJROOT=$output/intermediates" "SYMROOT=$output" \
     "MARKETING_VERSION=$app_version" "CURRENT_PROJECT_VERSION=$build_number" build
 
