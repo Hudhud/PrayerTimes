@@ -14,7 +14,6 @@ public sealed partial class MainActivity
     private TextView countdown = null!;
     private Button nextHelp = null!;
     private int todayColumns;
-    private TextView todayStatus = null!;
     private LinearLayout todayTimes = null!;
     private PrayerEvent? nextPrayer;
     private DateTimeOffset refreshPrayerAt;
@@ -62,10 +61,6 @@ public sealed partial class MainActivity
         hero.AddView(nextHelp, MatchWidth(top: 6));
         content.AddView(hero, MatchWidth(top: 2));
         AddSectionTitle(T("Dagens tider", "Today’s times"));
-        todayStatus = Label("", 13, CurrentAccent, bold: true);
-        todayStatus.Background = Rounded(CurrentSurface, 8, CurrentOutline);
-        todayStatus.SetPadding(Dp(10), Dp(5), Dp(10), Dp(5));
-        content.AddView(todayStatus, new LinearLayout.LayoutParams(-2, -2) { BottomMargin = Dp(6) });
         todayTimes = new LinearLayout(this) { Orientation = Orientation.Vertical };
         content.AddView(todayTimes, MatchWidth());
         todayColumns = 3;
@@ -103,8 +98,6 @@ public sealed partial class MainActivity
         var day = Day(DateOnly.FromDateTime(now.Date));
         var times = PrayerDay.Events(day, hanafi).ToList();
         times.Insert(1, new PrayerEvent("Solopgang", PrayerDay.AvailableSunrise(day)));
-        todayStatus.Text = current is not null && !times.Contains(current) ? T($"Nu · {current.Name}", $"Now · {current.Name}") : "";
-        todayStatus.Visibility = string.IsNullOrEmpty(todayStatus.Text) ? ViewStates.Gone : ViewStates.Visible;
 
         todayTimes.RemoveAllViews();
         foreach (var rowTimes in times.Chunk(todayColumns))
@@ -112,22 +105,32 @@ public sealed partial class MainActivity
             var row = new LinearLayout(this) { BaselineAligned = false };
             foreach (var prayer in rowTimes)
             {
-                var isCurrent = prayer == current;
+                var active = PrayerDay.CurrentForTodayTile(prayer, current);
+                var displayed = active ?? prayer;
+                var isCurrent = active is not null;
                 var isNext = prayer == next;
                 var tile = Panel(isCurrent ? CurrentSurface : isNext ? AccentSurface : Surface,
                     isCurrent ? CurrentOutline : isNext ? AccentOutline : Outline, 12);
                 tile.SetMinimumHeight(Dp(79));
                 tile.SetPadding(Dp(8), Dp(7), Dp(8), Dp(6));
-                var caption = isCurrent ? T("Nu", "Now") : isNext ? T("Næste", "Next") : prayer.Time is null ? T("Ikke tilgængelig", "Time unavailable") :
-                    prayer.StartsAt?.Date > day.Date ? T("Næste døgn", "Next day") : null;
+                var caption = isCurrent
+                    ? displayed.StartsAt?.Date < day.Date ? T("Nu · I går", "Now · Yesterday") : T("Nu", "Now")
+                    : isNext ? T("Næste", "Next") : displayed.Time is null ? T("Ikke tilgængelig", "Time unavailable") :
+                        displayed.StartsAt?.Date > day.Date ? T("Næste døgn", "Next day") : null;
                 var tint = isCurrent ? CurrentAccent : isNext ? Accent : Muted;
                 tile.AddView(Label(prayer.Name == "Solopgang" ? T("Solopgang", "Sunrise") : prayer.Name, 13, tint, bold: isCurrent || isNext), MatchWidth());
-                var time = Label(prayer.Time ?? "—", 22, prayer.Name == "Solopgang" ? Muted : Text, bold: true);
+                var time = Label(displayed.Time ?? "—", 22, prayer.Name == "Solopgang" ? Muted : Text, bold: true);
                 time.FontFeatureSettings = "tnum";
                 tile.AddView(time, MatchWidth());
                 if (caption is not null)
                 {
                     tile.AddView(Label(caption, 10, tint, bold: isCurrent || isNext), MatchWidth());
+                }
+                if (displayed != prayer)
+                {
+                    var dayLabel = prayer.StartsAt?.Date > day.Date ? T("Næste døgn", "Next day") : T("I dag", "Today");
+                    var scheduledTime = prayer.Time ?? T("Ukendt", "Unavailable");
+                    tile.AddView(Label($"{dayLabel} {scheduledTime}", 10, Muted), MatchWidth());
                 }
                 row.AddView(tile, new LinearLayout.LayoutParams(0, -1, 1) { RightMargin = Dp(prayer == rowTimes[^1] ? 0 : 6) });
             }

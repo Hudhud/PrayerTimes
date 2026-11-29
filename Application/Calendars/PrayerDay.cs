@@ -10,6 +10,9 @@ public sealed record PrayerEvent(string Name, DateTimeOffset? StartsAt)
 
 public static class PrayerDay
 {
+    public static PrayerEvent? CurrentForTodayTile(PrayerEvent scheduled, PrayerEvent? current) =>
+        current is { StartsAt: not null } && current.Name == scheduled.Name ? current : null;
+
     public static IReadOnlyList<PrayerEvent> Events(DailyPrayerTimes day, bool hanafi = false)
     {
         if (day.Instants is { } instants)

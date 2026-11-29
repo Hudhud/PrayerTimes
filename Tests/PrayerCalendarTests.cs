@@ -130,6 +130,25 @@ public sealed class PrayerCalendarTests
     }
 
     [Fact]
+    public void TodayTileHighlightsTheActualOvernightIshaUntilFajr()
+    {
+        var date = new DateOnly(2026, 11, 30);
+        var days = Around(date);
+        var previousIsha = PrayerDay.Events(days[date.AddDays(-1)])[^1];
+        var today = PrayerDay.Events(days[date]);
+        var beforeFajr = DanishTime.At(date, new TimeOnly(0, 25));
+        var current = PrayerDay.FindCurrentPrayer(days, date, beforeFajr);
+
+        Assert.NotEqual(today[^1].StartsAt, previousIsha.StartsAt);
+        Assert.Equal(previousIsha, PrayerDay.CurrentForTodayTile(today[^1], current));
+        Assert.Null(PrayerDay.CurrentForTodayTile(today[0], current));
+
+        var fajr = PrayerDay.FindCurrentPrayer(days, date, today[0].StartsAt!.Value);
+        Assert.Null(PrayerDay.CurrentForTodayTile(today[^1], fajr));
+        Assert.Equal(today[0], PrayerDay.CurrentForTodayTile(today[0], fajr));
+    }
+
+    [Fact]
     public void CurrentPrayerDoesNotExtendMaghribAcrossAnUnknownIsha()
     {
         var date = new DateOnly(2026, 7, 1);
