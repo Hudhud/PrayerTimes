@@ -33,18 +33,6 @@
                 android:textSize="18sp" />
 
             <TextView
-                android:id="@+id/widget_date"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="Vælg dit sted i appen"
-                android:textColor="@color/widget_secondary"
-                android:textSize="11sp" />
-
-            <TextView
                 android:id="@+id/widget_current"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -80,12 +68,11 @@
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp" />
 
-            <Chronometer
-                android:id="@+id/widget_countdown"
+            <TextView
+                android:id="@+id/widget_next_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:countDown="true"
                 android:fontFamily="sans-serif-medium"
                 android:fontFeatureSettings="tnum"
                 android:includeFontPadding="false"
@@ -95,6 +82,18 @@
                 android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_date"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Vælg dit sted i appen"
+        android:textColor="@color/widget_secondary"
+        android:textSize="11sp" />
 
     <LinearLayout
         android:id="@+id/widget_times"
