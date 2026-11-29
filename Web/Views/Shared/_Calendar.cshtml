@@ -139,7 +139,9 @@
                                     }
                                     else
                                     {
-                                        <partial name="_BrightNightTime" model="day.HasUnavailableSunEvents" />
+                                        var isTwilight = prayer.Name is "Fajr" or "Isha";
+                                        var missingBoundary = PrayerListViewModel.MissingTwilightBoundary(day, prayer.Name);
+                                        <partial name="_BrightNightTime" model="(isTwilight, missingBoundary)" />
                                     }
                                 </td>
                             }
@@ -151,6 +153,6 @@
     }
     @if (Model.HasBrightNightTimes)
     {
-        <p class="calendar-note">@T("Streger markerer tider, der ikke kan beregnes for stedet og dagen.", "Dashes mark times that cannot be calculated for the place and date.") <a asp-action="Method" asp-fragment="lyse-naetter">@T("Læs om lyse nætter", "About unavailable times")</a>.</p>
+        <p class="calendar-note">@T("Streger markerer manglende tider. Uden solopgang vises ingen Fajr-tid, og uden solnedgang vises ingen Isha-tid. På lyse nætter kan solen også blive over den valgte vinkel.", "Dashes mark unavailable times. Salah Times leaves Fajr blank without sunrise and Isha blank without sunset. On bright nights the sun may also stay above the selected angle.") <a asp-action="Method" asp-fragment="lyse-naetter">@T("Læs om manglende tider", "About unavailable times")</a>.</p>
     }
 </section>

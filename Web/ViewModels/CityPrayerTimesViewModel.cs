@@ -66,7 +66,15 @@ public sealed record CityPrayerTimesViewModel(
 
 public sealed record PrayerListViewModel(
     DailyPrayerTimes Day, bool Hanafi, bool ShowSunrise = false, bool ExplainBrightNights = false,
-    bool InlineSunrise = false, PrayerEvent? Current = null, PrayerEvent? Next = null);
+    bool InlineSunrise = false, PrayerEvent? Current = null, PrayerEvent? Next = null)
+{
+    public static string? MissingTwilightBoundary(DailyPrayerTimes day, string prayer) => prayer switch
+    {
+        "Fajr" when string.IsNullOrEmpty(day.SunriseTime) => SiteLanguage.T("Ingen solopgang", "No sunrise"),
+        "Isha" when string.IsNullOrEmpty(day.MaghribTime) => SiteLanguage.T("Ingen solnedgang", "No sunset"),
+        _ => null
+    };
+}
 
 public sealed record OfflinePrayerTimesViewModel(
     PrayerCity City, DateOnly Start, IReadOnlyList<DailyPrayerTimes> Days, bool Hanafi, TwilightAngles Angles)

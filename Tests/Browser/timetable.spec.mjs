@@ -235,6 +235,27 @@ test('shared month, mobile calendar, method and calendar export', async ({ page,
     await expect(page.getByRole('heading', { name: 'Sådan beregnes bønnetiderne' })).toBeVisible();
 });
 
+test('polar-night timetable dashes explain the missing sunrise and sunset in both languages', async ({ page, isMobile }) => {
+    for (const [prefix, noSunrise, noSunset, policy] of [
+        ['', 'Ingen solopgang', 'Ingen solnedgang', 'også hvis solen når den valgte vinkel'],
+        ['/en', 'No sunrise', 'No sunset', 'even if the sun reaches the selected angle']
+    ]) {
+        await page.goto(`${prefix}/city-3133895?month=2026-12&week=2026-12-21`);
+        const date = page.locator(`${isMobile ? 'details' : 'tr'}[data-calendar-date="2026-12-21"]`);
+        for (const [prayer, column, reason] of [['Fajr', 0, noSunrise], ['Isha', 5, noSunset]]) {
+            const value = isMobile
+                ? date.locator('.prayer-list > div').filter({ has: page.getByText(prayer, { exact: true }) }).locator('dd')
+                : date.locator('td').nth(column);
+            await expect(value).toContainText('- -');
+            await expect(value).toContainText(reason);
+            await expect(value).not.toContainText(/\b\d{2}:\d{2}\b/);
+        }
+        const method = await page.locator('.calendar-note a').getAttribute('href');
+        await page.goto(method);
+        await expect(page.locator('#lyse-naetter + p')).toContainText(policy);
+    }
+});
+
 test('Fajr and Isha angles can be edited only in Settings and apply to the calendar and export', async ({ page, isMobile }) => {
     const timetable = '/koebenhavn?month=2026-06&week=2026-06-21';
     await page.goto(timetable);

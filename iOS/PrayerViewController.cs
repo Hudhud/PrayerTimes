@@ -156,8 +156,8 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
     }
 
     protected UILabel UnavailableTimesNote() => Label(
-        T("En streg markerer en solbegivenhed, der ikke kan beregnes for stedet og dagen.",
-            "A dash marks a solar event that cannot be calculated for the place and date."), UIFontTextStyle.Footnote);
+        T("En streg markerer en manglende tid. Appen lader Fajr stå uden tid, hvis solopgangen mangler, og Isha, hvis solnedgangen mangler. Det gælder, også hvis solen når den valgte vinkel. På lyse nætter kan solen blive over vinklen.",
+            "A dash marks an unavailable time. The app leaves Fajr blank without sunrise and Isha blank without sunset, even if the sun reaches the selected angle. On bright nights the sun can stay above the angle."), UIFontTextStyle.Footnote);
 
     protected UIStackView Times(DailyPrayerTimes day)
     {

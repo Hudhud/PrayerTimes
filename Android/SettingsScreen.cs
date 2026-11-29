@@ -262,9 +262,9 @@ public sealed partial class MainActivity
 
     private void RenderMethod()
     {
-        var helpTitle = T("Lyse nætter og polardage", "Bright nights and polar days");
-        var help = T("En streg betyder, at en solbegivenhed ikke kan beregnes for stedet og dagen. Spørg din lokale moské eller en lærd, du har tillid til, om en egnet bønneplan. Isha kan falde efter midnat. Det fremgår ved tiden.",
-            "A dash means a solar event cannot be calculated for the chosen place and day. Ask your local mosque or a trusted scholar about an appropriate timetable. Isha can occur after midnight and is marked when it does.");
+        var helpTitle = T("Lyse nætter og polarområder", "Bright nights and polar regions");
+        var help = T("En streg markerer en manglende tid. Appen viser kun Fajr, når der er solopgang, og kun Isha, når der er solnedgang. Ellers vises ingen tid, også hvis solen når den valgte vinkel. På lyse nætter kan solen blive over vinklen. Spørg din lokale moské eller en lærd, du har tillid til, om en egnet bønneplan. Isha kan falde efter midnat. Det fremgår ved tiden.",
+            "A dash marks an unavailable time. The app leaves Fajr blank without sunrise and Isha blank without sunset, even if the sun reaches the selected angle. On bright nights the sun can stay above the angle. Ask your local mosque or a trusted scholar about an appropriate timetable. Isha can occur after midnight and is marked when it does.");
         if (solarEventHelp)
         {
             AddHeading(helpTitle);
