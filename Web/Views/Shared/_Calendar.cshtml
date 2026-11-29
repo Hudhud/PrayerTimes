@@ -11,13 +11,18 @@
     var completeMonth = Model.Days.Count == daysInMonth;
 }
 <section class="month" id="month-title" aria-label="@T("Bønnekalender", "Prayer timetable")">
+    @if (Model.Navigation.Week is not null)
+    {
+        @* Keep the calendar fragment usable when JavaScript is unavailable. *@
+        <div id="calendar-selection"></div>
+    }
     <header class="calendar-header">
         <h2 id="calendar-month-heading">
             <span class="calendar-month-text">@monthName</span>
             <button type="button" class="calendar-date-trigger" aria-haspopup="dialog" aria-controls="calendar-date-picker"
                     title="@T("Vælg dato", "Choose date")" hidden>@monthName<span aria-hidden="true"></span></button>
         </h2>
-        <p class="calendar-place mobile-calendar">@Model.City.Name</p>
+        <p class="calendar-place mobile-calendar">@Model.PlaceLabel</p>
         <nav class="calendar-nav" aria-label="@T("Vælg måned", "Choose month")">
             <partial name="_CalendarMonthLinks" model="Model" />
         </nav>
@@ -53,7 +58,7 @@
             </div>
         </form>
     </dialog>
-    <p class="print-city">@Model.City.Name · @TimeLabel(Model.City) · Asr @(Model.Hanafi ? "Hanafi" : "standard")</p>
+    <p class="print-city">@Model.PlaceLabel · @TimeLabel(Model.City) · Asr @(Model.Hanafi ? "Hanafi" : "standard")</p>
     @if (!completeMonth)
     {
         <p class="calendar-note" data-calendar-incomplete>
@@ -99,7 +104,7 @@
         </div>
         <div class="table-scroll desktop-calendar" role="region" aria-labelledby="calendar-month-heading" tabindex="0">
             <table>
-                <caption>@T("Bønnetider i ", "Prayer times in ")@Model.City.Name · @monthName · @TimeLabel(Model.City)</caption>
+                <caption>@T("Bønnetider i ", "Prayer times in ")@Model.PlaceLabel · @monthName · @TimeLabel(Model.City)</caption>
                 <thead>
                     <tr>
                         <th scope="col">@T("Dato", "Date")</th>

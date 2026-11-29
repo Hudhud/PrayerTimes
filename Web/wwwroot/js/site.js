@@ -11,6 +11,55 @@ const calendarHeader = document.querySelector('.calendar-header');
 if (calendarHeader) {
     const calendar = calendarHeader.parentElement;
     const selectionId = 'calendar-selection';
+    const fields = document.querySelector('.place-search').elements;
+    const language = document.querySelector('[data-language-switch]');
+
+    function setCalendarNavigation(month, week, anchor) {
+        const switchUrl = new URL(language.href);
+        const target = new URL(switchUrl.searchParams.get('returnUrl'), location.origin);
+        for (const [name, value] of Object.entries({ month, week, anchor })) {
+            const field = fields.namedItem(name);
+            field.value = value;
+            field.disabled = !value;
+            if (name === 'anchor') {
+                target.hash = value;
+            } else if (value) {
+                target.searchParams.set(name, value);
+            } else {
+                target.searchParams.delete(name);
+            }
+        }
+        switchUrl.searchParams.set('returnUrl', target.pathname + target.search + target.hash);
+        language.href = switchUrl.href;
+    }
+
+    function updateCalendarAnchor(hash = location.hash.slice(1)) {
+        if (hash === 'month-title' || (hash === selectionId && fields.week.value)) {
+            setCalendarNavigation(fields.month.value, fields.week.value, hash);
+        } else if (hash === 'week-today' || hash === 'calendar-today') {
+            const date = document.getElementById(hash)?.dataset.calendarDate;
+            if (date) {
+                setCalendarNavigation(date.slice(0, 7), date, selectionId);
+            }
+        }
+    }
+
+    updateCalendarAnchor();
+    window.addEventListener('hashchange', () => updateCalendarAnchor());
+
+    for (const link of document.querySelectorAll('[data-open-calendar-today]')) {
+        link.addEventListener('click', () => {
+            const anchor = link.hash.slice(1);
+            const day = document.getElementById(anchor);
+            if (day) {
+                day.open = true;
+                updateCalendarAnchor(anchor);
+            } else if (link.getAttribute('href') === '#week-today') {
+                link.href = calendarHeader.querySelector('[data-open-calendar-today]').href;
+            }
+        });
+    }
+
     const updateHeaderHeight = () => {
         calendar.style.setProperty('--calendar-header-height', `${calendarHeader.offsetHeight}px`);
     };
@@ -20,6 +69,8 @@ if (calendarHeader) {
         if (day) {
             requestAnimationFrame(() => {
                 if (day.open) {
+                    const date = day.dataset.calendarDate;
+                    setCalendarNavigation(date.slice(0, 7), date, selectionId);
                     day.scrollIntoView({ block: 'start' });
                 }
             });
@@ -34,6 +85,7 @@ if (calendarHeader) {
             const summary = day.querySelector('summary');
             const anchor = summary ?? day.querySelector('th');
             // Point native fragment scrolling at the same day in either layout.
+            document.getElementById(selectionId)?.removeAttribute('id');
             anchor.id = selectionId;
             window.addEventListener('pageshow', event => {
                 if (!event.persisted) {
@@ -90,17 +142,6 @@ if (calendarHeader) {
     if ('ResizeObserver' in window) {
         new ResizeObserver(updateHeaderHeight).observe(calendarHeader);
     }
-}
-
-for (const link of document.querySelectorAll('[data-open-calendar-today]')) {
-    link.addEventListener('click', () => {
-        const day = document.getElementById(link.hash.slice(1));
-        if (day) {
-            day.open = true;
-        } else if (link.getAttribute('href') === '#week-today') {
-            link.href = calendarHeader.querySelector('[data-open-calendar-today]').href;
-        }
-    });
 }
 
 let timetable = document.querySelector('[data-refresh-url]');

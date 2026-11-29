@@ -392,6 +392,15 @@ tbody .selected-day, tbody .selected-day th { background: var(--surface-raised);
     letter-spacing: 0;
 }
 .place-heading h1 { font-size: clamp(2rem, 5vw, 3.15rem); }
+.place-heading-area {
+    display: block;
+    margin-block-start: .35rem;
+    color: var(--muted);
+    font-size: .95rem;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0;
+}
 .default-place { color: var(--muted); }
 .place-heading [data-location-shortcut] { margin-block-start: .5rem; font-size: .875rem; }
 .today { container-type: inline-size; }

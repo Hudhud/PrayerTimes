@@ -22,6 +22,7 @@
     const toggle = document.querySelector('[data-place-toggle]');
     const panel = toggle ? document.getElementById(toggle.getAttribute('aria-controls')) : null;
     const currentPlace = document.querySelector('[data-current-place]')?.dataset;
+    const placeArea = document.querySelector('[data-place-area]')?.dataset.placeArea;
     const recentKey = 'salahtimes-recent-places';
     const recentPlaces = rememberPlace();
     const locationKey = 'salahtimes-auto-location';
@@ -111,7 +112,8 @@
             if (currentPlace) {
                 const id = currentPlace.currentPlace;
                 const previous = places.filter(place => place.id !== id);
-                localStorage.setItem(recentKey, JSON.stringify([{ id, label: currentPlace.placeName }, ...previous].slice(0, 4)));
+                const area = placeArea || places.find(place => place.id === id)?.area;
+                localStorage.setItem(recentKey, JSON.stringify([{ id, label: currentPlace.placeName, area }, ...previous].slice(0, 4)));
                 return previous.slice(0, 3);
             }
             return places.slice(0, 3);
@@ -152,7 +154,7 @@
             searchTimer = window.setTimeout(() => loadSuggestions(query), 200);
         } else if (query.length === 0 && recentPlaces.length > 0) {
             renderSuggestions(recentPlaces.map(place => ({
-                label: place.label, url: placeUrl(place.id).href
+                label: place.label, area: place.area, url: placeUrl(place.id).href
             })), text("Senest brugte steder", "Recent places"));
         }
     }
@@ -168,7 +170,22 @@
 
     function selectPlace(place) {
         stopLocation();
-        window.location.assign(place.url);
+        window.location.assign(calendarDestination(place.url));
+    }
+
+    function calendarDestination(destination) {
+        const url = new URL(destination, location.href);
+        for (const name of ['month', 'week']) {
+            const value = form.elements.namedItem(name)?.value;
+            if (value) {
+                url.searchParams.set(name, value);
+            }
+        }
+        const anchor = form.elements.namedItem('anchor')?.value;
+        if (anchor) {
+            url.hash = anchor;
+        }
+        return url;
     }
 
     input.addEventListener('input', () => {
@@ -352,10 +369,11 @@
                 return;
             }
 
+            const destination = calendarDestination(target);
             if (automatic) {
-                window.location.replace(target);
+                window.location.replace(destination);
             } else {
-                window.location.assign(target);
+                window.location.assign(destination);
             }
         } catch (error) {
             if (request.signal.aborted) {

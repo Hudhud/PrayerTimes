@@ -8,6 +8,12 @@
             {
                 <input type="hidden" name="settings" value="true" />
             }
+            @if (Model.Calendar is { } calendar)
+            {
+                <input type="hidden" name="month" value="@calendar.Month" disabled="@(calendar.Month is null)" />
+                <input type="hidden" name="week" value="@calendar.Week" disabled="@(calendar.Week is null)" />
+                <input type="hidden" name="anchor" value="@calendar.Anchor" disabled="@(calendar.Anchor is null)" />
+            }
             <div class="place-search-field">
                 <input id="place-query" name="q" type="search" value="@Model.Query" placeholder="@T("Fx Aarhus, 8000 eller London", "e.g. Aarhus, 8000 or London")"
                        maxlength="80" required autocomplete="off" />

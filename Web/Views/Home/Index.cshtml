@@ -8,19 +8,28 @@
     ViewData["PlaceDataAttribution"] = true;
     ViewData["TimetableNavigation"] = true;
     ViewData["CalendarHasToday"] = Model.Calendar.Days.Any(day => DateOnly.FromDateTime(day.Date) == Model.Calendar.Today);
+    ViewData["CalendarNavigation"] = Model.Calendar.Navigation;
 }
 
-<header class="place-heading">
+<header class="place-heading" data-place-area="@Model.Calendar.PlaceArea">
     <div class="place-heading-row">
         <div class="place-title">
-            <h1><span class="place-heading-label">@T("Bønnetider i ", "Prayer times in ")</span>@city.Name</h1>
+            <h1>
+                <span class="place-heading-label">@T("Bønnetider i ", "Prayer times in ")</span>@city.Name
+                @if (Model.Calendar.PlaceArea is { } area)
+                {
+                    <span class="place-heading-area">@area</span>
+                }
+            </h1>
             @if (Model.IsDefaultPlace)
             {
                 <small class="default-place" data-default-place>@T("Standardsted", "Default location")</small>
             }
             <small data-auto-place hidden>@T("Automatisk valgt", "Selected automatically")</small>
         </div>
-        <a class="button" asp-controller="Home" asp-action="Places" data-place-fallback>@T("Skift sted", "Change location")</a>
+        <a class="button" asp-controller="Home" asp-action="Places" asp-route-month="@Model.Calendar.Navigation.Month"
+           asp-route-week="@Model.Calendar.Navigation.Week" asp-route-anchor="@Model.Calendar.Navigation.Anchor"
+           data-place-fallback>@T("Skift sted", "Change location")</a>
         <button class="button" type="button" aria-controls="place-picker-panel" aria-expanded="false"
                 data-place-toggle hidden>@T("Skift sted", "Change location")</button>
     </div>
@@ -29,7 +38,7 @@
         <button class="button" type="button" aria-controls="place-picker-panel" data-location-shortcut hidden>@T("Brug min placering", "Use my location")</button>
     }
     <div id="place-picker-panel" class="place-picker-panel" hidden>
-        <partial name="_PlacePicker" model="new PlacePickerViewModel(string.Empty)" />
+        <partial name="_PlacePicker" model="new PlacePickerViewModel(string.Empty, Calendar: Model.Calendar.Navigation)" />
     </div>
 </header>
 <p class="visually-hidden" data-prayer-announcement role="status"></p>

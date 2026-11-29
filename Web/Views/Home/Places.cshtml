@@ -11,7 +11,7 @@
     {
         <p><a asp-route="@SettingsRoute">@T("Tilbage til indstillinger", "Back to settings")</a></p>
     }
-    <partial name="_PlacePicker" model="new PlacePickerViewModel(Model.Query, Model.ReturnToSettings)" />
+    <partial name="_PlacePicker" model="new PlacePickerViewModel(Model.Query, Model.ReturnToSettings, Model.Calendar)" />
     @if (Model.Results.Count > 0)
     {
         @if (Model.IsSpellingSuggestion)
@@ -21,9 +21,12 @@
         <ul class="place-results">
             @foreach (var place in Model.Results)
             {
+                var resultUrl = Url.RouteUrl("City", new {
+                    city = place.Id, settings = Model.ReturnToSettings ? "true" : null,
+                    month = Model.Calendar?.Month, week = Model.Calendar?.Week
+                }, protocol: null, host: null, fragment: Model.Calendar?.Anchor);
                 <li>
-                    <a asp-route="City" asp-route-city="@place.Id"
-                       asp-route-settings="@(Model.ReturnToSettings ? "true" : null)" data-place-result>
+                    <a href="@resultUrl" data-place-result>
                         @place.Label
                         @if (!string.IsNullOrWhiteSpace(place.Area) && place.Area != place.Name)
                         {
