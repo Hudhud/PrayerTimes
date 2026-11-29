@@ -22,6 +22,13 @@ struct PrayerEntry {
     let city: String?
     let english: Bool
     let moment: PrayerMoment?
+
+    var nextPrayer: NextPrayer? {
+        guard let next = moment?.next, next.starts > date.timeIntervalSince1970 else {
+            return nil
+        }
+        return next
+    }
 }
 
 struct WidgetSnapshot: Decodable {

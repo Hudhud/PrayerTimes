@@ -13,11 +13,14 @@ func date(_ second: Int) -> Date { Date(timeIntervalSince1970: Double(second)) }
 
 let entries = snapshot.entries(from: date(150))
 precondition(entries.map(\.date) == [date(150), date(200), date(210), date(500)])
-precondition(entries[0].moment?.next?.time == "00:05")
+precondition(entries[0].nextPrayer?.time == "00:05")
 precondition(entries[1].moment?.rows.first?.name == "Fajr")
 precondition(entries[1].moment?.rows.first?.time == nil)
-precondition(entries[2].moment != nil && entries[2].moment?.next == nil)
-precondition(entries[3].moment == nil && entries[3].english)
+precondition(entries[2].moment != nil && entries[2].nextPrayer == nil)
+precondition(entries[3].moment == nil && entries[3].nextPrayer == nil && entries[3].english)
+// A stale moment must not show a prayer whose start time has already arrived.
+let staleEntry = PrayerEntry(date: date(210), city: snapshot.city, english: true, moment: entries[1].moment)
+precondition(staleEntry.moment?.next != nil && staleEntry.nextPrayer == nil)
 let expired = snapshot.entries(from: date(501))
 precondition(expired.count == 1 && expired[0].date == date(501) && expired[0].moment == nil)
 let boundary = snapshot.entries(from: date(210))

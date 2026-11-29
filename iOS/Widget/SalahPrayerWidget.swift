@@ -47,13 +47,36 @@ private struct PrayerFace: View {
                                                    Color(red: 0.07, green: 0.13, blue: 0.15)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing)
 
+    private var lockScreen: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(entry.english ? "Next prayer" : "Næste bøn")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if let next = entry.nextPrayer {
+                Text(verbatim: "\(next.name) \(next.time)")
+                    .font(.headline)
+                    .monospacedDigit()
+            } else if entry.moment == nil {
+                Text(entry.english ? "Open Salah Times" : "Åbn Salah Times")
+                    .font(.subheadline.weight(.medium))
+            } else {
+                Text(entry.english ? "Time unavailable" : "Tid ukendt")
+                    .font(.subheadline.weight(.medium))
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     private var summary: some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(entry.city ?? "Salah Times", systemImage: "location.fill")
                 .font(.caption.weight(.semibold)).foregroundStyle(secondary)
                 .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 3)
-            if let next = entry.moment?.next, next.starts > entry.date.timeIntervalSince1970 {
+            if let next = entry.nextPrayer {
                 Text(entry.english ? "Next prayer" : "Næste bøn")
                     .font(.caption).foregroundStyle(secondary)
                 Text(verbatim: next.name)
@@ -107,7 +130,13 @@ private struct PrayerFace: View {
     }
 
     var body: some View {
-        if #available(iOS 17.0, *) {
+        if family == .accessoryRectangular {
+            if #available(iOS 17.0, *) {
+                lockScreen.containerBackground(for: .widget) { Color.clear }
+            } else {
+                lockScreen
+            }
+        } else if #available(iOS 17.0, *) {
             content.containerBackground(for: .widget) { backdrop }
         } else {
             content.padding(14).background(backdrop)
@@ -123,6 +152,6 @@ struct SalahPrayerWidget: Widget {
         }
         .configurationDisplayName("Salah Times")
         .description("Prayer widget description")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }
