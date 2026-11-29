@@ -171,7 +171,7 @@ if (timetable) {
     let timer;
     let midnightTimer;
     let countdownTimer;
-    let overnightTimer;
+    let currentTimer;
     let calendarDate = timetable.dataset.today;
     let updating = false;
     let serverTimeAtAnchor = Date.parse(timetable.dataset.renderedAt);
@@ -249,19 +249,33 @@ if (timetable) {
         countdownTimer = window.setTimeout(() => updateCountdown(card), remaining % 1000 || 1000);
     }
 
-    function updateCurrentSummary(stale) {
-        clearTimeout(overnightTimer);
-        const summary = timetable.querySelector('[data-current-summary]');
-        if (!summary) {
+    function updateCurrentTile(stale, today) {
+        clearTimeout(currentTimer);
+        const tile = timetable.querySelector('[data-prayer-stage="current"]');
+        if (!tile) {
             return;
         }
 
-        const until = Date.parse(summary.dataset.overnightUntil);
-        const remaining = until - timetableNow();
-        const outsideTimetable = summary.dataset.currentSummary === 'outside';
-        summary.hidden = stale ? !(remaining > 0) : !outsideTimetable || remaining <= 0;
-        if (!summary.hidden && remaining > 0) {
-            overnightTimer = window.setTimeout(() => { summary.hidden = true; }, remaining);
+        const label = tile.querySelector('[data-live-stage]');
+        const overnightEnd = Date.parse(timetable.dataset.overnightUntil);
+        const knownOvernight = Number.isFinite(overnightEnd);
+        const end = knownOvernight ? overnightEnd : Date.parse(timetable.dataset.refreshAt);
+        const remaining = end - timetableNow();
+        function endCurrent() {
+            tile.removeAttribute('data-prayer-stage');
+            label.hidden = true;
+        }
+        if (remaining <= 0 || (stale && !knownOvernight)) {
+            endCurrent();
+            return;
+        }
+        const status = timetable.dataset.currentDate < today ? text('Nu · I går', 'Now · Yesterday') : text('Nu', 'Now');
+        if (label.textContent !== status) {
+            label.textContent = status;
+        }
+        if (remaining > 0) {
+            // Keep a known Isha interval on its tile through midnight, even if refresh fails.
+            currentTimer = window.setTimeout(endCurrent, Math.ceil(remaining));
         }
     }
 
@@ -273,7 +287,7 @@ if (timetable) {
         const stale = historical || !refreshError.hidden;
         timetable.hidden = historical && !hasTimes;
         timetable.toggleAttribute('data-stale', stale);
-        updateCurrentSummary(stale);
+        updateCurrentTile(stale, today);
         timetable.querySelector('[data-historical-times]').hidden = !historical;
         const card = timetable.querySelector('[data-next-prayer]');
         card.hidden = historical || (!refreshError.hidden && hasTimes);

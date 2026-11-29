@@ -30,7 +30,7 @@ try {
     const row = page.locator(`tr[data-calendar-date="${todayDate}"] td`);
     await expect(row).toHaveCount(6);
     const dailyTimes = await today.locator('.prayer-list > div').evaluateAll(prayers =>
-        prayers.map(prayer => prayer.querySelector('time')?.textContent ?? '- -'));
+        prayers.map(prayer => prayer.querySelector('dd:not(.ongoing-reading) time')?.textContent ?? '- -'));
     expect(dailyTimes).toHaveLength(6);
     const [, sunrise, dhuhr, asr, maghrib] = dailyTimes;
     for (const [index, time] of dailyTimes.entries()) {
