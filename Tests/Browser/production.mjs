@@ -25,6 +25,7 @@ try {
     const todayDate = await today.getAttribute('data-today');
     expect([dateBeforeNavigation, danishDate.format(new Date())]).toContain(todayDate);
     await expect(today.locator('.today-context time')).toHaveAttribute('datetime', todayDate);
+    await expect(page.locator('[data-calendar-incomplete]')).toHaveCount(0);
 
     const row = page.locator(`tr[data-calendar-date="${todayDate}"] td`);
     await expect(row).toHaveCount(6);
@@ -57,9 +58,11 @@ try {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('København');
     await expect(page.getByRole('heading', { name: 'november 2026', exact: true })).toBeVisible();
     await expect(page.locator('.month-day')).toHaveCount(30);
+    await expect(page.locator('[data-calendar-incomplete]')).toHaveCount(0);
     await page.getByRole('link', { name: 'Næste måned' }).click();
     await expect(page.getByRole('heading', { name: 'december 2026', exact: true })).toBeVisible();
     await expect(page.locator('.month-day')).toHaveCount(31);
+    await expect(page.locator('[data-calendar-incomplete]')).toHaveCount(0);
     const expected = fixture.find(day => day.city === 'koebenhavn' && day.date === '2026-12-01');
     const referenceDay = page.locator(`details[data-calendar-date="${expected.date}"]`);
     await expect(referenceDay.locator('summary time')).toHaveText('tirsdag 1. december');

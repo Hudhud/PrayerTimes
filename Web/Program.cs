@@ -6,6 +6,7 @@ using Serilog.Events;
 using System.Runtime.InteropServices;
 using System.IO;
 using System;
+using Web.Services;
 
 namespace Web
 {
@@ -27,11 +28,16 @@ namespace Web
             var rollOnFileSizeLimit = bool.TryParse(configuration["Serilog:RollOnFileSizeLimit"], out var roll) ? roll : true;
             var outputTemplate = configuration["Serilog:OutputTemplate"] ?? "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [{SourceContext}] {Message:lj}{NewLine}{Exception}";
 
-            Log.Logger = new LoggerConfiguration()
-                .MinimumLevel.Is(ParseLogLevel(configuration["Serilog:MinimumLevel:Default"], LogEventLevel.Information))
-                .MinimumLevel.Override("Microsoft", ParseLogLevel(configuration["Serilog:MinimumLevel:Override:Microsoft"], LogEventLevel.Information))
-                .MinimumLevel.Override("Microsoft.Hosting.Lifetime", ParseLogLevel(configuration["Serilog:MinimumLevel:Override:Microsoft.Hosting.Lifetime"], LogEventLevel.Information))
+            var loggerConfiguration = new LoggerConfiguration()
+                .MinimumLevel.Is(ParseLogLevel(configuration["Serilog:MinimumLevel:Default"], LogEventLevel.Information));
+            foreach (var category in configuration.GetSection("Serilog:MinimumLevel:Override").GetChildren())
+            {
+                loggerConfiguration.MinimumLevel.Override(category.Key, ParseLogLevel(category.Value, LogEventLevel.Information));
+            }
+
+            Log.Logger = loggerConfiguration
                 .Enrich.FromLogContext()
+                .Enrich.With<RequestLogPrivacy>()
                 .WriteTo.Console()
                 .WriteTo.File(
                     logFilePath,

@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Serilog;
 using Web.Services;
 
 namespace Web;
@@ -34,6 +33,8 @@ public sealed class Startup
 
     public void Configure(IApplicationBuilder app, IWebHostEnvironment environment)
     {
+        app.UseMiddleware<RequestDiagnostics>();
+
         if (environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
@@ -43,7 +44,6 @@ public sealed class Startup
             app.UseHsts();
         }
 
-        app.UseSerilogRequestLogging();
         app.UseHttpsRedirection();
         app.UsePathBase("/en");
         var localization = new RequestLocalizationOptions()
