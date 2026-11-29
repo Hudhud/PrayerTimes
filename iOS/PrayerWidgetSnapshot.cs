@@ -15,11 +15,19 @@ internal static class PrayerWidgetSnapshot
     [DllImport("__Internal", EntryPoint = "salah_widget_reload")]
     private static extern void ReloadTimelines();
 
-    // Scene activation and settings events both arrive on the main thread.
-    public static async Task RefreshAsync(PrayerAppState state)
+    // Scene, clock and settings events all arrive on the main thread.
+    public static async Task RefreshAsync(PrayerAppState state, bool reloadUnchanged = false)
     {
         var requested = new Selection(state.Place, state.Angles, state.Hanafi, state.English, state.Today);
-        if (selection == requested) return;
+        if (selection == requested)
+        {
+            // WidgetKit can reuse the same schedule, but needs new entries after a clock change.
+            if (reloadUnchanged && pending is null)
+            {
+                ReloadTimelines();
+            }
+            return;
+        }
         using var container = NSFileManager.DefaultManager.GetContainerUrl(AppGroup);
         if (container?.Path is not { } directory) return;
         selection = requested;

@@ -3,7 +3,7 @@ import Foundation
 // The clock is deliberately near a city-day boundary. The precomputed transition
 // list comes from the app's selected city, independent of the device's time zone.
 let json = """
-{"city":"København","english":true,"expires":500,
+{"city":"Tokyo","english":true,"timeZoneId":"Asia/Tokyo","expires":500,
  "moments":[{"at":100,"next":{"name":"Isha","time":"00:05","starts":210},"rows":[{"name":"Isha","time":"00:05"}]},
             {"at":200,"current":{"name":"Maghrib","isInDailyList":false},"next":{"name":"Isha","time":"00:05","starts":210},"rows":[{"name":"Fajr","time":null}]},
             {"at":210,"current":{"name":"Fajr","isInDailyList":true},"next":null,"rows":[{"name":"Fajr","time":"05:00"}]}]}
@@ -16,27 +16,64 @@ precondition(entries.map(\.date) == [date(150), date(200), date(210), date(500)]
 // Older snapshots omit the current prayer but can still supply the next one.
 precondition(entries[0].moment?.current == nil)
 precondition(entries[0].nextPrayer?.time == "00:05")
+precondition(entries[0].asOfLabel == "As of 01/01/1970 09:02")
+precondition(entries[1].asOfLabel == "As of 01/01/1970 09:03")
 precondition(entries[1].moment?.current?.name == "Maghrib" && entries[1].moment?.current?.isInDailyList == false)
 precondition(entries[1].moment?.rows.first?.name == "Fajr")
 precondition(entries[1].moment?.rows.first?.time == nil)
 precondition(entries[2].moment?.current?.name == "Fajr" && entries[2].moment?.current?.isInDailyList == true)
 precondition(entries[2].nextPrayer == nil)
 precondition(entries[3].moment == nil && entries[3].nextPrayer == nil && entries[3].english)
+precondition(entries[3].asOfLabel == nil)
 // A stale moment must not show a prayer whose start time has already arrived.
-let staleEntry = PrayerEntry(date: date(210), city: snapshot.city, english: true, moment: entries[1].moment)
+let staleEntry = PrayerEntry(date: date(210), city: snapshot.city, english: true, moment: entries[1].moment, timeZone: nil)
 precondition(staleEntry.moment?.next != nil && staleEntry.nextPrayer == nil)
 let expired = snapshot.entries(from: date(501))
 precondition(expired.count == 1 && expired[0].date == date(501) && expired[0].moment == nil)
 let boundary = snapshot.entries(from: date(210))
 precondition(boundary.first?.moment?.next == nil && boundary.count == 2)
-let backwards = snapshot.entries(from: date(50))
-precondition(backwards[0].moment == nil && backwards[1].date == date(100))
+let beforeSchedule = snapshot.entries(from: date(50))
+precondition(beforeSchedule[0].moment == nil && beforeSchedule[1].date == date(100))
+let backwards = snapshot.entries(from: date(105))
+precondition(backwards[0].nextPrayer?.name == "Isha")
+precondition(backwards[0].asOfLabel == "As of 01/01/1970 09:01")
+let danishJSON = json.replacingOccurrences(of: "\"english\":true", with: "\"english\":false")
+let danish = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(danishJSON.utf8))
+precondition(danish.entries(from: date(150))[0].asOfLabel == "Pr. 01.01.1970 09:02")
+let legacyJSON = json.replacingOccurrences(of: "\"timeZoneId\":\"Asia/Tokyo\",", with: "")
+let legacy = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(legacyJSON.utf8))
+precondition(legacy.entries(from: date(150))[0].asOfLabel == "As of 01/01/1970 00:02 UTC")
+
+// In Tokyo, midnight here is 15:00 UTC. Both the snapshot and Isha start are on the same UTC date.
+let overnightJSON = """
+{"city":"Tokyo","english":true,"timeZoneId":"Asia/Tokyo","expires":75000,
+ "moments":[{"at":53940,"next":{"name":"Isha","time":"00:05","starts":54300},"rows":[]},
+            {"at":54000,"next":{"name":"Isha","time":"00:05","starts":54300},"rows":[]},
+            {"at":54300,"rows":[]}]}
+"""
+let overnight = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(overnightJSON.utf8))
+let overnightEntries = overnight.entries(from: date(53940))
+precondition(overnightEntries[0].nextDayLabel == "Tomorrow")
+precondition(overnightEntries[1].nextPrayer?.name == "Isha" && overnightEntries[1].nextDayLabel == nil)
+precondition(overnightEntries[2].nextPrayer == nil && overnightEntries[2].nextDayLabel == nil)
+let legacyOvernightJSON = overnightJSON.replacingOccurrences(of: "\"timeZoneId\":\"Asia/Tokyo\",", with: "")
+let legacyOvernight = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(legacyOvernightJSON.utf8))
+precondition(legacyOvernight.entries(from: date(53940))[0].nextDayLabel == nil)
+
+let fajrJSON = """
+{"city":"Tokyo","english":false,"timeZoneId":"Asia/Tokyo","expires":75000,
+ "moments":[{"at":53940,"next":{"name":"Fajr","time":"05:00","starts":72000},"rows":[]}]}
+"""
+let fajr = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(fajrJSON.utf8))
+precondition(fajr.entries(from: date(53940))[0].nextDayLabel == "I morgen")
+precondition(fajr.entries(from: date(54000))[0].nextDayLabel == nil)
 print("Widget timeline checks passed")
 
 if let path = CommandLine.arguments.dropFirst().first {
     let data = try Data(contentsOf: URL(fileURLWithPath: path))
     let real = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
     precondition(!real.city.isEmpty && !real.moments.isEmpty)
+    precondition(real.timeZoneId.flatMap(TimeZone.init(identifier:)) != nil)
     precondition(zip(real.moments, real.moments.dropFirst()).allSatisfy { $0.at < $1.at })
     precondition(real.moments.allSatisfy { moment in
         moment.rows.map(\.name) == ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]
