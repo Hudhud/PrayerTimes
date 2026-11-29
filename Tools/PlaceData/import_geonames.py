@@ -5,13 +5,8 @@ import json
 import zipfile
 from pathlib import Path
 
-# Existing routes keep their established names and coordinates.
-CITIES = {
-    "2618425": ("koebenhavn", "København", 55.6759142, 12.5691285),
-    "2615876": ("odense", "Odense", 55.4037560, 10.4023700),
-    "2624652": ("aarhus", "Aarhus", 56.1629390, 10.2039210),
-    "2624886": ("aalborg", "Aalborg", 57.0488195, 9.9217470),
-}
+from validate_catalogs import CITIES, validate_danish
+
 POPULATED = {"PPL", "PPLL", "PPLA", "PPLA2", "PPLA3", "PPLA4", "PPLC"}
 
 
@@ -33,7 +28,7 @@ def main():
         for row in source
         if row[7] == "ADM2"
     }
-    result = {}
+    localities = []
     for row in source:
         geoname_id, name, _ascii, _aliases, latitude, longitude, _class, code = row[:8]
         if code not in POPULATED and geoname_id not in CITIES:
@@ -41,25 +36,22 @@ def main():
         place_id, name, lat, lon = CITIES.get(
             geoname_id, (f"sted-{geoname_id}", name, round(float(latitude), 5), round(float(longitude), 5))
         )
-        result[place_id] = {
+        localities.append({
             "id": place_id,
             "name": name,
             "area": municipalities.get((row[10], row[11]), ""),
             "latitude": lat,
             "longitude": lon,
-        }
+        })
 
-    missing = {city[0] for city in CITIES.values()} - result.keys()
-    if missing:
-        raise ValueError(f"Missing established cities: {sorted(missing)}")
-
+    postcodes = {}
     for row in rows(args.postal):
         country, code, name, _region, _region_code, municipality = row[:6]
         if country != "DK" or len(code) != 4 or not code.isascii() or not code.isdigit():
             continue
         place_id = f"post-{code}"
         # Each Danish code gets one representative point from the postal file.
-        result.setdefault(place_id, {
+        postcodes.setdefault(place_id, {
             "id": place_id,
             "name": name,
             "area": municipality,
@@ -68,9 +60,10 @@ def main():
             "postalCode": code,
         })
 
-    args.output.write_text(json.dumps(list(result.values()), ensure_ascii=False, separators=(",", ":")) + "\n")
-    print(f"{sum('postalCode' not in p for p in result.values())} localities, "
-          f"{sum('postalCode' in p for p in result.values())} postal codes")
+    result = [*localities, *postcodes.values()]
+    validate_danish(result)
+    args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"{len(localities)} localities, {len(postcodes)} postal codes")
 
 
 if __name__ == "__main__":

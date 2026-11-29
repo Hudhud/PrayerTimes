@@ -5,6 +5,8 @@ import json
 import zipfile
 from pathlib import Path
 
+from validate_catalogs import validate_world
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("source", type=Path)
 parser.add_argument("countries", type=Path)
@@ -28,7 +30,7 @@ with zipfile.ZipFile(args.source) as source, source.open("cities5000.txt") as ta
     for line in io.TextIOWrapper(table, encoding="utf-8"):
         row = line.rstrip("\n").split("\t")
         identifier, name, ascii_name, _, lat, lon, _, _, country = row[:9]
-        if country == "DK" or not row[17]:
+        if country == "DK":
             continue
         region = regions.get(f"{country}.{row[10]}")
         country_name = countries.get(country, country)
@@ -47,6 +49,7 @@ with zipfile.ZipFile(args.source) as source, source.open("cities5000.txt") as ta
             city["alternateName"] = ascii_name
         cities.append(city)
 
+validate_world(cities)
 cities.sort(key=lambda city: int(city["id"][5:]))
 args.output.write_text("[\n" + ",\n".join(
     json.dumps(city, ensure_ascii=False, separators=(",", ":")) for city in cities

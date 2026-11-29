@@ -77,9 +77,10 @@ public sealed class Startup
         {
             OnPrepareResponse = context =>
             {
-                if (context.Context.Request.Path == "/data/prayer-cities-world.json")
+                var path = context.Context.Request.Path;
+                if (path == "/data/prayer-places.json" || path == "/data/prayer-cities-world.json")
                 {
-                    context.Context.Response.Headers.CacheControl = "public, max-age=86400";
+                    context.Context.Response.Headers.CacheControl = "public, no-cache";
                 }
             }
         });
