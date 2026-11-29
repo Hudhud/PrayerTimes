@@ -13,7 +13,8 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        View!.BackgroundColor = UIColor.SystemGroupedBackground;
+        View!.BackgroundColor = PrayerTheme.Background;
+        View.TintColor = PrayerTheme.Accent;
         var scroll = new UIScrollView { TranslatesAutoresizingMaskIntoConstraints = false,
             KeyboardDismissMode = UIScrollViewKeyboardDismissMode.Interactive };
         Content = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 12,
@@ -52,7 +53,7 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
     protected UILabel Label(string text, UIFontTextStyle style = UIFontTextStyle.Body) =>
         new()
         {
-            Text = text, Font = UIFont.GetPreferredFontForTextStyle(style), TextColor = UIColor.Label,
+            Text = text, Font = UIFont.GetPreferredFontForTextStyle(style), TextColor = PrayerTheme.Text,
             Lines = 0, AdjustsFontForContentSizeCategory = true
         };
 
@@ -70,15 +71,11 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
 
     protected static UIStackView Card(params UIView[] views)
     {
-        var card = new UIStackView(views)
+        var card = new PrayerPanel(PrayerTheme.Surface, PrayerTheme.Outline, 14, 14);
+        foreach (var view in views)
         {
-            Axis = UILayoutConstraintAxis.Vertical,
-            Spacing = 10,
-            LayoutMarginsRelativeArrangement = true,
-            DirectionalLayoutMargins = new NSDirectionalEdgeInsets(14, 14, 14, 14),
-            BackgroundColor = UIColor.SecondarySystemGroupedBackground
-        };
-        card.Layer.CornerRadius = 14;
+            card.AddArrangedSubview(view);
+        }
         return card;
     }
 
@@ -91,45 +88,39 @@ internal abstract class PrayerViewController(PrayerAppState state) : UIViewContr
         }
     }
 
-    protected UIStackView Times(DailyPrayerTimes day, PrayerEvent? current = null)
+    protected List<PrayerEvent> DailyEvents(DailyPrayerTimes day)
     {
-        var rows = PrayerDay.Events(day, State.Hanafi).ToList();
-        rows.Insert(1, new PrayerEvent(T("Solopgang", "Sunrise"), PrayerDay.AvailableSunrise(day)));
+        var events = PrayerDay.Events(day, State.Hanafi).ToList();
+        events.Insert(1, new PrayerEvent(T("Solopgang", "Sunrise"), PrayerDay.AvailableSunrise(day)));
+        return events;
+    }
+
+    protected UILabel UnavailableTimesNote() => Label(
+        T("En streg markerer en solbegivenhed, der ikke kan beregnes for stedet og dagen.",
+            "A dash marks a solar event that cannot be calculated for the place and date."), UIFontTextStyle.Footnote);
+
+    protected UIStackView Times(DailyPrayerTimes day)
+    {
         var list = Card();
-        if (current is not null && !rows.Contains(current))
-        {
-            list.AddArrangedSubview(HighlightCurrent(Label(T($"Nu · {current.Name}", $"Now · {current.Name}"), UIFontTextStyle.Headline)));
-        }
-        foreach (var prayer in rows)
+        foreach (var prayer in DailyEvents(day))
         {
             var value = prayer.Time ?? "—";
             if (prayer.StartsAt is { } start && start.Date > day.Date)
             {
                 value += T(" · Næste døgn", " · Next day");
             }
-            var isCurrent = prayer == current;
-            var title = isCurrent ? Label(T($"{prayer.Name} · Nu", $"{prayer.Name} · Now"), UIFontTextStyle.Headline) : Label(prayer.Name);
+            var title = Label(prayer.Name);
             var time = Label(value, UIFontTextStyle.Callout);
             time.TextAlignment = UITextAlignment.Right;
             time.SetContentHuggingPriority((float)UILayoutPriority.DefaultHigh, UILayoutConstraintAxis.Horizontal);
             var row = new UIStackView([title, time]) { Axis = UILayoutConstraintAxis.Horizontal, Spacing = 8 };
-            list.AddArrangedSubview(isCurrent ? HighlightCurrent(row) : row);
+            list.AddArrangedSubview(row);
         }
         if (day.HasUnavailableTimes)
         {
-            list.AddArrangedSubview(Label(T("En streg markerer en solbegivenhed, der ikke kan beregnes for stedet og dagen.",
-                "A dash marks a solar event that cannot be calculated for the place and date."), UIFontTextStyle.Footnote));
+            list.AddArrangedSubview(UnavailableTimesNote());
         }
         return list;
-    }
-
-    private static UIStackView HighlightCurrent(UIView content)
-    {
-        var highlight = Card(content);
-        highlight.BackgroundColor = UIColor.TertiarySystemFill;
-        highlight.DirectionalLayoutMargins = new NSDirectionalEdgeInsets(6, 8, 6, 8);
-        highlight.Layer.CornerRadius = 8;
-        return highlight;
     }
 
     protected string DateText(DateOnly date) =>
