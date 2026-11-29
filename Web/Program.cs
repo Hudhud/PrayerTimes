@@ -6,6 +6,7 @@ using Serilog.Events;
 using System.Runtime.InteropServices;
 using System.IO;
 using System;
+using Web.Services;
 
 namespace Web
 {
@@ -36,6 +37,7 @@ namespace Web
 
             Log.Logger = loggerConfiguration
                 .Enrich.FromLogContext()
+                .Enrich.With<RequestLogPrivacy>()
                 .WriteTo.Console()
                 .WriteTo.File(
                     logFilePath,
