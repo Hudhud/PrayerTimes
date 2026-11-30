@@ -29,7 +29,7 @@ bash iOS/sign-simulator.sh /tmp/salahtimes-build/SalahTimes.iOS.app
 
 [Microsoft's workload releases](https://github.com/dotnet/macios/releases) list the compatible workload set for each Xcode version.
 
-To substitute synthetic audio for playback testing, pass `-p:IncludeAdhanTestAudio=true`. [Audio assets and recording credit](../Mobile/Audio/README.md)
+All builds include the same Makkah Adhan recording. [Audio assets and recording credit](../Mobile/Audio/README.md)
 
 ## TestFlight
 

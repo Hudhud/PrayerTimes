@@ -18,7 +18,6 @@
   <PropertyGroup Condition="'$(SimulatorTabScreenshots)' == 'true' and $(RuntimeIdentifier.StartsWith('iossimulator-'))">
     <DefineConstants>$(DefineConstants);SIMULATOR_TAB_SCREENSHOTS</DefineConstants>
   </PropertyGroup>
-  <Import Project="../Mobile/AdhanAudio.props" />
   <ItemGroup>
     <AdditionalAppExtensions Include="$(WidgetBuildDir)" Name="SalahWidget" BuildOutput="products"
                              CodesignEntitlements="$(WidgetBuildDir)/widget.xcent" />
@@ -27,10 +26,8 @@
     <ProjectReference Include="../Calculation/Calculation.csproj" />
     <BundleResource Include="../Web/wwwroot/data/prayer-places.json" LogicalName="prayer-places.json" />
     <BundleResource Include="../Web/wwwroot/data/prayer-cities-world.json" LogicalName="prayer-cities-world.json" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(AdhanAlertAsset)' != '' and '$(AdhanFullAsset)' != ''">
-    <BundleResource Include="$(AdhanAlertAsset)" LogicalName="adhan-alert.wav" />
-    <BundleResource Include="$(AdhanFullAsset)" LogicalName="adhan-full.m4a" />
+    <BundleResource Include="../Mobile/Audio/adhan-alert.wav" LogicalName="adhan-alert.wav" />
+    <BundleResource Include="../Mobile/Audio/adhan-full.m4a" LogicalName="adhan-full.m4a" />
   </ItemGroup>
   <Target Name="BuildPrayerWidget" BeforeTargets="PrepareForBuild;_ExpandNativeReferences;_ExtendAppExtensionReferences"
           Condition="'$(DesignTimeBuild)' != 'true'">

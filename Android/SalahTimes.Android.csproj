@@ -15,18 +15,13 @@
     <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>
     <UseDefaultPublishRuntimeIdentifier>false</UseDefaultPublishRuntimeIdentifier>
     <RunAOTCompilation>false</RunAOTCompilation>
-  </PropertyGroup>
-  <Import Project="../Mobile/AdhanAudio.props" />
-  <PropertyGroup Condition="'$(AdhanAlertAsset)' != '' and '$(AdhanFullAsset)' != ''">
     <AndroidStoreUncompressedFileExtensions>$(AndroidStoreUncompressedFileExtensions);.wav;.m4a</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Calculation/Calculation.csproj" />
     <AndroidAsset Include="../Web/wwwroot/data/prayer-places.json" Link="Assets/prayer-places.json" />
     <AndroidAsset Include="../Web/wwwroot/data/prayer-cities-world.json" Link="Assets/prayer-cities-world.json" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(AdhanAlertAsset)' != '' and '$(AdhanFullAsset)' != ''">
-    <AndroidAsset Include="$(AdhanAlertAsset)" Link="Assets/adhan-alert.wav" />
-    <AndroidAsset Include="$(AdhanFullAsset)" Link="Assets/adhan-full.m4a" />
+    <AndroidAsset Include="../Mobile/Audio/adhan-alert.wav" Link="Assets/adhan-alert.wav" />
+    <AndroidAsset Include="../Mobile/Audio/adhan-full.m4a" Link="Assets/adhan-full.m4a" />
   </ItemGroup>
 </Project>

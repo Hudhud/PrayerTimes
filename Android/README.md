@@ -25,7 +25,7 @@ dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFor
 
 APK’en findes under `Android/bin/Release/net10.0-android36.0/`. Den kræver Android 8.0 eller nyere. Brug samme signeringsnøgle og en højere versionskode til opdateringer af en installeret APK.
 
-Til test med syntetisk lyd kan du tilføje `-p:IncludeAdhanTestAudio=true`. [Testlyde og oplysninger om optagelsen](../Mobile/Audio/README.md)
+Alle builds bruger den samme [adhan-optagelse fra Mekka](../Mobile/Audio/README.md).
 
 Hvis du vil bygge en test-APK, som kan installeres ved siden af både appen og den tidligere preview, kan du bruge et særskilt pakke-id:
 

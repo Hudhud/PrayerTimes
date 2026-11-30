@@ -7,4 +7,4 @@ The source copy runs 246.412 seconds and has SHA-256 `21814bbe0e34e634894b484c1b
 - `adhan-alert.wav` is a 17.4-second PCM clip from 0.60 to 18.00 seconds. It contains the opening takbīr and ends in the pause before the next phrase. The last 150 milliseconds fade out. The opening is common to the calls for each prayer, including Fajr.
 - `adhan-full.m4a` is an AAC-LC encode of the full Makkah recording for tap-to-play. The catalog lists the Fajr-specific call separately. [PrayerTime Live Adhan catalog](https://prayertime.live/adhan)
 
-For synthetic-audio testing in any configuration, pass `-p:IncludeAdhanTestAudio=true`. The two `-test` files are generated sine tones. To override both bundled files, set `AdhanAlertAsset` to a PCM WAV under 30 seconds and `AdhanFullAsset` to an AAC-encoded M4A.
+Both platforms use these same files in all build configurations.
