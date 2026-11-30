@@ -39,6 +39,49 @@ public sealed class QiblahHeadingTests
     }
 
     [Fact]
+    public void LiveDialMovesTheMarkerToTheTopAsThePhoneTurnsTowardTheKaaba()
+    {
+        const double bearing = 120;
+        var facingEast = heading.Update(bearing, 90, Start, Start, true, true);
+        var turning = QiblahDialPosition.From(bearing, facingEast, reduceMotion: false);
+        Assert.Equal(30, turning.MarkerAngle);
+        Assert.Equal(-90, turning.NorthAngle);
+        Assert.True(turning.IsLive);
+        Assert.False(turning.IsAligned);
+
+        var settled = Start.AddSeconds(2);
+        heading.Update(bearing, bearing, settled, settled, true, true);
+        var next = settled.AddMilliseconds(600);
+        var facingKaaba = heading.Update(bearing, bearing, next, next, true, true);
+        var aligned = QiblahDialPosition.From(bearing, facingKaaba, reduceMotion: false);
+        Assert.Equal(0, aligned.MarkerAngle);
+        Assert.True(aligned.IsAligned);
+    }
+
+    [Fact]
+    public void ReducedMotionKeepsTheLiveMarkerAndHidesTheRotatingScale()
+    {
+        var position = QiblahDialPosition.From(120, new(QiblahHeadingStatus.Live, -25, false), reduceMotion: true);
+        Assert.Equal(-25, position.MarkerAngle);
+        Assert.Null(position.NorthAngle);
+        Assert.True(position.IsLive);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(QiblahHeadingStatus.Unreliable)]
+    [InlineData(QiblahHeadingStatus.Tilted)]
+    public void WithoutLiveHeadingTheDialShowsTheTrueBearingFromNorth(QiblahHeadingStatus? status)
+    {
+        var guidance = status is { } value ? new QiblahGuidance(value, 30, false) : (QiblahGuidance?)null;
+        var position = QiblahDialPosition.From(120, guidance, reduceMotion: true);
+        Assert.Equal(120, position.MarkerAngle);
+        Assert.Equal(0, position.NorthAngle);
+        Assert.False(position.IsLive);
+        Assert.False(position.IsAligned);
+    }
+
+    [Fact]
     public void RepeatedOldSampleCannotSupplyDwellOrLiveGuidance()
     {
         Sample(1, 0);

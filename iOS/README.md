@@ -6,7 +6,7 @@ Prayer notifications are local. Depending on the enabled options, the app schedu
 
 Under **Settings → Notifications**, choose **Off**, **System sound**, or **Adhan sound**. Preview the short alert in Settings or tap an Adhan alert to open Today and play the full Makkah recording. The 30-minute reminder has its own switch.
 
-The **Qiblah** tab shows the direction to the Kaaba. Use device location for live compass guidance when heading is reliable, or search the offline city catalog for a bearing from true north. A Qiblah location choice applies only to that tab.
+The **Qiblah** tab shows the direction to the Kaaba. Tap **Start live compass**, hold the phone flat, and turn until the Kaaba marker is at the top. The top edge of the phone now points toward the Kaaba. You can also search the offline city catalog for a bearing from true north. A Qiblah location choice applies only to that tab.
 
 ## Home Screen and Lock Screen widgets
 

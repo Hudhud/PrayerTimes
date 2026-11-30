@@ -1,5 +1,6 @@
 using Android.Graphics;
 using Android.Views;
+using Calculation;
 using Path = Android.Graphics.Path;
 
 namespace SalahTimes.AndroidApp;
@@ -13,9 +14,7 @@ public sealed partial class MainActivity
         private readonly RectF arc = new();
         private readonly int maximumDiameter;
         private readonly string[] cardinals;
-        private double? bearing;
-        private double? turn;
-        private bool aligned;
+        private QiblahDialPosition position;
 
         internal QiblahCompass(MainActivity activity) : base(activity)
         {
@@ -25,15 +24,13 @@ public sealed partial class MainActivity
             Background = activity.Rounded(Surface, 18, Outline);
         }
 
-        internal void SetPosition(double? trueBearing, double? turnFromHeading, bool isAligned)
+        internal void SetPosition(QiblahDialPosition next)
         {
-            if (bearing == trueBearing && turn == turnFromHeading && aligned == isAligned)
+            if (position == next)
             {
                 return;
             }
-            bearing = trueBearing;
-            turn = turnFromHeading;
-            aligned = isAligned;
+            position = next;
             Invalidate();
         }
 
@@ -49,8 +46,6 @@ public sealed partial class MainActivity
             var centerX = Width / 2f;
             var centerY = Height / 2f;
             var radius = Math.Min(centerX, centerY) * 0.84f;
-            var rotation = turn is { } turnDegrees && bearing is { } bearingDegrees
-                ? turnDegrees - bearingDegrees : 0;
             canvas.Save();
             canvas.Translate(centerX, centerY);
 
@@ -59,15 +54,17 @@ public sealed partial class MainActivity
             paint.Color = Outline;
             canvas.DrawCircle(0, 0, radius, paint);
             canvas.DrawCircle(0, 0, radius * 0.57f, paint);
-            DrawTicks(canvas, radius, rotation);
-            DrawCardinals(canvas, radius, rotation);
-
-            if (bearing is { } degrees)
+            if (position.NorthAngle is { } rotation)
             {
-                var markerAngle = turn ?? degrees;
+                DrawTicks(canvas, radius, rotation);
+                DrawCardinals(canvas, radius, rotation);
+            }
+
+            if (position.MarkerAngle is { } markerAngle)
+            {
                 var markerCenter = CompassPoint(markerAngle, radius * 0.47f);
-                paint.Color = AccentOutline;
-                paint.StrokeWidth = radius * 0.012f;
+                paint.Color = Accent;
+                paint.StrokeWidth = radius * 0.018f;
                 canvas.DrawLine(0, 0, markerCenter.X, markerCenter.Y, paint);
                 DrawKaaba(canvas, markerCenter, radius * 0.12f);
             }
@@ -75,7 +72,10 @@ public sealed partial class MainActivity
             paint.SetStyle(Paint.Style.Fill);
             paint.Color = Muted;
             canvas.DrawCircle(0, 0, radius * 0.022f, paint);
-            DrawAlignmentMark(canvas, radius);
+            if (position.IsLive)
+            {
+                DrawAlignmentMark(canvas, radius);
+            }
             canvas.Restore();
         }
 
@@ -141,14 +141,14 @@ public sealed partial class MainActivity
         private void DrawAlignmentMark(Canvas canvas, float radius)
         {
             paint.SetStyle(Paint.Style.Fill);
-            paint.Color = aligned ? CurrentAccent : Text;
+            paint.Color = position.IsAligned ? CurrentAccent : Text;
             marker.Reset();
             marker.MoveTo(-radius * 0.063f, -radius * 1.12f);
             marker.LineTo(radius * 0.063f, -radius * 1.12f);
             marker.LineTo(0, -radius * 1.02f);
             marker.Close();
             canvas.DrawPath(marker, paint);
-            if (aligned)
+            if (position.IsAligned)
             {
                 arc.Set(-radius, -radius, radius, radius);
                 paint.SetStyle(Paint.Style.Stroke);

@@ -71,7 +71,6 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
             returnScreen = (Screen)savedInstanceState.GetInt("return-screen");
             returnScrollPosition = savedInstanceState.GetInt("return-scroll");
             solarEventHelp = savedInstanceState.GetBoolean("solar-event-help");
-            qiblahWantsDevice = savedInstanceState.GetBoolean("qiblah-use-device");
             adhanPlaybackOffered = savedInstanceState.GetBoolean("adhan-playback-offered");
             if (DateOnly.TryParseExact(savedInstanceState.GetString("month"), "yyyy-MM-dd",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var savedMonth) &&
@@ -163,7 +162,6 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         outState.PutInt("return-screen", (int)returnScreen);
         outState.PutInt("return-scroll", returnScrollPosition);
         outState.PutBoolean("solar-event-help", solarEventHelp);
-        outState.PutBoolean("qiblah-use-device", qiblahWantsDevice);
         outState.PutBoolean("adhan-playback-offered", adhanPlaybackOffered);
         outState.PutInt("scroll-position", scroll.ScrollY);
         outState.PutString("place-query", placeSearch?.Text);
