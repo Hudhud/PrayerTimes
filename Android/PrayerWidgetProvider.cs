@@ -151,12 +151,16 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
             var place = PrayerPreferences.SelectedPlace(context, preferences);
             var hanafi = preferences.GetBoolean(PrayerPreferences.HanafiKey, false);
             var now = LocalTime.FromUtc(TimeProvider.System.GetUtcNow(), place.TimeZoneId);
+            var elapsed = SystemClock.ElapsedRealtime();
             var date = DateOnly.FromDateTime(now.Date);
             var timestamp = now.ToString(language.Text("d. MMM yyyy '·' HH:mm", "d MMM yyyy '·' HH:mm"), language.Culture);
             var snapshot = $"{language.Text("Pr. ", "As of ")}{timestamp} · {(hanafi ? "Hanafi" : "Standard")}";
             var schedule = new LocalPrayerSchedule(place, PrayerPreferences.Angles(preferences));
             var day = schedule.Day(date);
             var (current, next, refreshAt) = schedule.Status(now, hanafi);
+            var remaining = next?.StartsAt - now;
+            long? countdownEnd = remaining is { Ticks: > 0 } duration
+                ? elapsed + (long)Math.Ceiling(duration.TotalMilliseconds) : null;
             var times = PrayerDay.Events(day, hanafi).ToList();
             var sunrise = PrayerDay.AvailableSunrise(day);
             times.Insert(1, new PrayerEvent("Solopgang", sunrise));
@@ -187,7 +191,7 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
                 views.SetTextViewTextSize(Resource.Id.widget_place, (int)ComplexUnitType.Sp, compact ? 15 : 18);
                 views.SetTextViewTextSize(Resource.Id.widget_date, (int)ComplexUnitType.Sp, compact ? 10 : 11);
                 views.SetTextViewTextSize(Resource.Id.widget_current, (int)ComplexUnitType.Sp, compact ? 10 : 12);
-                views.SetTextViewTextSize(Resource.Id.widget_next_time, (int)ComplexUnitType.Sp, compact ? 16 : 19);
+                views.SetTextViewTextSize(Resource.Id.widget_countdown, (int)ComplexUnitType.Sp, compact ? 16 : 19);
 
                 views.SetTextViewText(Resource.Id.widget_place, place.Name);
                 views.SetTextViewText(Resource.Id.widget_date, snapshot);
@@ -197,8 +201,9 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
                 views.SetViewVisibility(Resource.Id.widget_current, currentLabel is null ? ViewStates.Gone : ViewStates.Visible);
                 views.SetViewVisibility(Resource.Id.widget_next, ViewStates.Visible);
                 views.SetTextViewText(Resource.Id.widget_next_label, nextLabel);
-                views.SetTextViewText(Resource.Id.widget_next_time, next?.Time);
-                views.SetViewVisibility(Resource.Id.widget_next_time, next?.Time is null ? ViewStates.Gone : ViewStates.Visible);
+                views.SetChronometer(Resource.Id.widget_countdown, countdownEnd ?? elapsed,
+                    language.Text("Om %s", "In %s"), countdownEnd.HasValue);
+                views.SetViewVisibility(Resource.Id.widget_countdown, countdownEnd.HasValue ? ViewStates.Visible : ViewStates.Gone);
                 views.SetTextViewText(Resource.Id.widget_note, string.Join(" · ", notes));
                 views.SetViewVisibility(Resource.Id.widget_note, notes.Count > 0 ? ViewStates.Visible : ViewStates.Gone);
                 views.RemoveAllViews(Resource.Id.widget_times);
@@ -228,13 +233,21 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
                     // The adhan alarm refreshes the widget while idle. Keep a non-wakeup fallback.
                     alarms.Set(AlarmType.Rtc, trigger, pending);
                 }
-                else if (OperatingSystem.IsAndroidVersionAtLeast(31))
+                else if (PrayerNotificationReceiver.CanScheduleExactly(context))
                 {
-                    alarms.SetAndAllowWhileIdle(AlarmType.Rtc, trigger, pending);
+                    try
+                    {
+                        alarms.SetExactAndAllowWhileIdle(AlarmType.Rtc, trigger, pending);
+                    }
+                    catch (Java.Lang.SecurityException) when (OperatingSystem.IsAndroidVersionAtLeast(31))
+                    {
+                        // Exact access can be revoked between the check and the alarm request.
+                        alarms.SetAndAllowWhileIdle(AlarmType.Rtc, trigger, pending);
+                    }
                 }
                 else
                 {
-                    alarms.SetExactAndAllowWhileIdle(AlarmType.Rtc, trigger, pending);
+                    alarms.SetAndAllowWhileIdle(AlarmType.Rtc, trigger, pending);
                 }
             }
         }

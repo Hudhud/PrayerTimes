@@ -68,11 +68,12 @@
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp" />
 
-            <TextView
-                android:id="@+id/widget_next_time"
+            <Chronometer
+                android:id="@+id/widget_countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
+                android:countDown="true"
                 android:fontFamily="sans-serif-medium"
                 android:fontFeatureSettings="tnum"
                 android:includeFontPadding="false"
