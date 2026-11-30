@@ -85,9 +85,11 @@ public sealed partial class MainActivity
         var findingLocation = qiblahPermissionPending ||
             (qiblahLocationDeadline > SystemClock.ElapsedRealtime() && fix is null);
         QiblahGuidance? guidance = null;
+        QiblahLevel? level = null;
+        var magneticInterference = false;
         if (liveFix && direction is { Status: QiblahBearingStatus.Valid } && bearing is not null)
         {
-            guidance = LiveQiblahGuidance(fix!, bearing.Value, now);
+            guidance = LiveQiblahGuidance(fix!, bearing.Value, now, out level, out magneticInterference);
         }
         else
         {
@@ -95,9 +97,16 @@ public sealed partial class MainActivity
         }
         var weakField = liveFix && direction is { Status: QiblahBearingStatus.Valid } &&
             qiblahField?.Result?.Zone == MagneticZone.Weak;
-        var position = QiblahDialPosition.From(bearing, guidance, qiblahReducedMotion);
-        var instruction = QiblahInstruction(direction, guidance, fix, liveFix, findingLocation, weakField);
+        var position = QiblahDialPosition.From(bearing, guidance, qiblahReducedMotion, level);
+        var instruction = position.Level switch
+        {
+            { IsFaceUp: true } => T("Hold telefonen fladt, så boblen kommer ind i midten.",
+                "Hold the phone flat to center the bubble."),
+            { IsFaceUp: false } => T("Vend telefonen, så skærmen vender opad.", "Turn the phone screen-side up."),
+            null => QiblahInstruction(direction, guidance, fix, liveFix, findingLocation, weakField, magneticInterference)
+        };
         var aligned = position.IsAligned;
+        var paused = !position.IsLive && bearing is not null;
         qiblahCompass.Visibility = bearing is null ? ViewStates.Gone : ViewStates.Visible;
         qiblahCompass.SetPosition(position);
         var mode = (position.IsLive, bearing is not null, weakField) switch
@@ -105,9 +114,12 @@ public sealed partial class MainActivity
             (true, _, true) => T("Live-kompas · Svagt magnetisk signal", "Live compass · Weak magnetic signal"),
             (true, _, false) => T("Live-kompas", "Live compass"),
             (false, true, true) => T("Nord opad · Svagt magnetisk signal", "North-up view · Weak magnetic signal"),
-            (false, true, false) => T("Nord opad", "North-up view"),
+            (false, true, false) => T("Live-kompas på pause · Nord opad", "Live compass paused · North-up view"),
             _ => null
         };
+        var statusColor = paused ? Warning : Muted;
+        qiblahMode.SetTextColor(statusColor);
+        qiblahHint.SetTextColor(statusColor);
         SetQiblahLabel(qiblahMode, mode);
         SetQiblahLabel(qiblahHint, position.IsLive
             ? T("Hold telefonen fladt, og drej, til Kaaba-markøren er øverst.",
@@ -134,8 +146,11 @@ public sealed partial class MainActivity
         SetQiblahLabel(qiblahUseDevice, action);
     }
 
-    private QiblahGuidance? LiveQiblahGuidance(QiblahDeviceFix fix, double bearing, DateTimeOffset now)
+    private QiblahGuidance? LiveQiblahGuidance(QiblahDeviceFix fix, double bearing, DateTimeOffset now,
+        out QiblahLevel? level, out bool magneticInterference)
     {
+        level = null;
+        magneticInterference = false;
         var day = DateOnly.FromDateTime(now.UtcDateTime);
         if (qiblahField is not { } field || !ReferenceEquals(field.Fix, fix) || field.Date != day)
         {
@@ -154,27 +169,27 @@ public sealed partial class MainActivity
 
         StartQiblahSensor();
         var elapsed = SystemClock.ElapsedRealtimeNanos();
-        if (qiblahReading is not { } reading ||
-            elapsed - reading.Timestamp is < 0 or > 1_000_000_000)
+        if (qiblahReading is not { } reading || !reading.IsCurrent(elapsed))
         {
             qiblahHeading.Reset();
             return null;
         }
-        var expectedStrength = magneticField.TotalNanotesla / 1_000;
-        var fieldMatches = reading.FieldMicrotesla is null ||
-            Math.Abs(reading.FieldMicrotesla.Value - expectedStrength) <= Math.Max(12, expectedStrength / 3);
+        level = reading.Level;
+        var strengthMatches = magneticField.MatchesStrength(reading.FieldMicrotesla);
+        var fieldMatches = reading.FieldMicrotesla is null || strengthMatches == true;
+        magneticInterference = strengthMatches == false;
         var guidance = qiblahHeading.Update(bearing,
             QiblahBearing.TrueHeading(reading.MagneticHeading, magneticField.DeclinationDegrees),
             DateTimeOffset.UnixEpoch.AddTicks(reading.Timestamp / 100),
             DateTimeOffset.UnixEpoch.AddTicks(elapsed / 100),
-            reading.IsFlat, reading.IsReliable && fieldMatches);
+            level?.IsFlat == true, reading.IsReliable && fieldMatches);
         return magneticField.Zone == MagneticZone.Weak && guidance.Status == QiblahHeadingStatus.Aligned
             ? guidance with { Status = QiblahHeadingStatus.Live, Cue = false }
             : guidance;
     }
 
     private string QiblahInstruction(QiblahDirection? direction, QiblahGuidance? guidance, QiblahDeviceFix? fix,
-        bool liveFix, bool findingLocation, bool weakField)
+        bool liveFix, bool findingLocation, bool weakField, bool magneticInterference)
     {
         switch (direction?.Status)
         {
@@ -216,10 +231,16 @@ public sealed partial class MainActivity
         {
             return T("Telefonen har ingen anvendelig kompassensor.", "This phone has no usable compass sensor.");
         }
+        if (magneticInterference)
+        {
+            return T("Mulig magnetisk forstyrrelse. Fjern magnetisk cover eller holder, gå væk fra metal, og hold telefonen fladt.",
+                "Possible magnetic interference. Remove any magnetic case or mount, move away from metal, then hold your phone flat.");
+        }
         return guidance?.Status switch
         {
-            QiblahHeadingStatus.Tilted => T("Hold telefonen fladt", "Hold your phone flat"),
-            QiblahHeadingStatus.Unreliable => T("Gå væk fra metal", "Move away from metal"),
+            QiblahHeadingStatus.Tilted => T("Hold telefonen fladt med skærmen opad.", "Hold the phone flat, screen-side up."),
+            QiblahHeadingStatus.Unreliable => T("Kompasaflæsningen er usikker. Bevæg telefonen i et ottetal, og hold den derefter fladt.",
+                "Compass reading is unreliable. Move your phone in a figure eight, then hold it flat."),
             QiblahHeadingStatus.Live => DescribeQiblahTurn(guidance.Value.TurnDegrees, weakField),
             QiblahHeadingStatus.Aligned => T("Telefonens top peger mod Kaabaen.", "The top of your phone points toward the Kaaba."),
             _ => T("Venter på en kompasaflæsning…", "Waiting for a compass reading…")
@@ -289,6 +310,10 @@ public sealed partial class MainActivity
         if (qiblahSensor is null)
         {
             return;
+        }
+        if (qiblahReading is { } previous && previous.FromRotationVector != reading.FromRotationVector)
+        {
+            qiblahHeading.Reset();
         }
         qiblahReading = reading;
         UpdateQiblahView();

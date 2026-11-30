@@ -5,7 +5,19 @@ using GeographicLib.SphericalHarmonics;
 namespace Calculation;
 
 public enum MagneticZone { Normal, Weak, Blackout }
-public sealed record MagneticField(double DeclinationDegrees, double HorizontalNanotesla, double TotalNanotesla, MagneticZone Zone);
+public sealed record MagneticField(double DeclinationDegrees, double HorizontalNanotesla, double TotalNanotesla, MagneticZone Zone)
+{
+    public bool? MatchesStrength(double? measuredMicrotesla)
+    {
+        if (measuredMicrotesla is not (> 0 and < double.PositiveInfinity))
+        {
+            return null;
+        }
+
+        var expectedMicrotesla = TotalNanotesla / 1_000;
+        return Math.Abs(measuredMicrotesla.Value - expectedMicrotesla) <= Math.Max(12, expectedMicrotesla / 3);
+    }
+}
 
 public static class Wmm2025
 {

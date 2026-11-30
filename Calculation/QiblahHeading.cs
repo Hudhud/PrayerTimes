@@ -16,11 +16,14 @@ public sealed class QiblahHeading
     private double previousTurn;
     private bool aligned;
 
+    public static bool IsCurrent(DateTimeOffset sampleTime, DateTimeOffset now) =>
+        sampleTime <= now && now - sampleTime <= MaxAge;
+
     public QiblahGuidance Update(double targetDegrees, double trueHeading, DateTimeOffset sampleTime, DateTimeOffset now,
         bool isFlat, bool isReliable)
     {
         if (!isFlat || !isReliable || !(trueHeading is >= 0 and <= 360) || !(targetDegrees is >= 0 and <= 360)
-            || sampleTime > now || now - sampleTime > MaxAge || sampleTime < previousSample)
+            || !IsCurrent(sampleTime, now) || sampleTime < previousSample)
         {
             Reset();
             return new(isFlat ? QiblahHeadingStatus.Unreliable : QiblahHeadingStatus.Tilted, 0, false);

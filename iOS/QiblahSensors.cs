@@ -7,16 +7,12 @@ using UIKit;
 namespace SalahTimes.iOS;
 
 internal enum QiblahLocationStatus { Idle, WaitingForPermission, Finding, Available, Denied, Unavailable }
-internal enum QiblahTiltStatus { Waiting, Unavailable, Tilted, Flat }
 
 internal sealed record QiblahDeviceFix(QiblahDirection Direction, DateTimeOffset Timestamp, bool PrecisePermission,
-    bool CanGuide);
-internal sealed record QiblahHeadingSample(double Degrees, DateTimeOffset Timestamp, bool IsReliable);
+    bool CanGuide, MagneticField? Field);
 
 internal sealed class QiblahSensors : CLLocationManagerDelegate
 {
-    private const double MinimumFlatGravity = 0.866; // The screen faces up within 30° of horizontal.
-    private const double MaximumHeadingError = 15;
     private CLLocationManager? location;
     private CMMotionManager? motion;
     private NSTimer? timer;
@@ -29,20 +25,19 @@ internal sealed class QiblahSensors : CLLocationManagerDelegate
     public QiblahDeviceFix? Fix { get; private set; }
     public QiblahHeadingSample? Heading { get; private set; }
     public bool HasCompass => CLLocationManager.HeadingAvailable;
-    public QiblahTiltStatus Tilt
+    public bool HasMotion => motion?.DeviceMotionAvailable == true;
+    public QiblahLevel? Level
     {
         get
         {
-            if (motion?.DeviceMotionAvailable != true)
-            {
-                return QiblahTiltStatus.Unavailable;
-            }
-            if (motion.DeviceMotion is not { } reading ||
+            if (motion?.DeviceMotion is not { } reading ||
                 NSProcessInfo.ProcessInfo.SystemUptime - reading.Timestamp is not (>= 0 and <= 1))
             {
-                return QiblahTiltStatus.Waiting;
+                return null;
             }
-            return reading.Gravity.Z <= -MinimumFlatGravity ? QiblahTiltStatus.Flat : QiblahTiltStatus.Tilted;
+            // The iPhone app uses portrait orientation. Core Motion gravity points down.
+            var gravity = reading.Gravity;
+            return QiblahLevel.FromUpVector(-gravity.X, -gravity.Y, -gravity.Z);
         }
     }
 
@@ -51,7 +46,7 @@ internal sealed class QiblahSensors : CLLocationManagerDelegate
         Stop();
         var manager = new CLLocationManager
         {
-            DesiredAccuracy = 100,
+            DesiredAccuracy = CLLocation.AccuracyNearestTenMeters,
             DistanceFilter = -1,
             HeadingFilter = -1,
             PausesLocationUpdatesAutomatically = false
@@ -178,10 +173,13 @@ internal sealed class QiblahSensors : CLLocationManagerDelegate
             {
                 continue;
             }
-            Fix = new QiblahDeviceFix(direction, timestamp, precisePermission,
-                precisePermission && QiblahBearing.IsLiveFix(timestamp, fix.HorizontalAccuracy, now));
+            var canGuide = precisePermission && QiblahBearing.IsLiveFix(timestamp, fix.HorizontalAccuracy, now);
+            var needsHeading = canGuide && direction.Status == QiblahBearingStatus.Valid;
+            var field = needsHeading ? Wmm2025.Evaluate(fix.Coordinate.Latitude, fix.Coordinate.Longitude,
+                fix.VerticalAccuracy >= 0 ? fix.Altitude : 0, timestamp) : null;
+            Fix = new QiblahDeviceFix(direction, timestamp, precisePermission, canGuide, field);
             Status = QiblahLocationStatus.Available;
-            if (Fix.CanGuide && direction.Status == QiblahBearingStatus.Valid)
+            if (needsHeading)
             {
                 StartHeading(manager);
             }
@@ -200,10 +198,13 @@ internal sealed class QiblahSensors : CLLocationManagerDelegate
         {
             return;
         }
-        Heading = new QiblahHeadingSample(newHeading.TrueHeading, ToDateTimeOffset(newHeading.Timestamp),
-            newHeading.TrueHeading is >= 0 and < 360 && newHeading.HeadingAccuracy is >= 0 and <= MaximumHeadingError);
+        var fieldMicrotesla = double.Hypot(double.Hypot(newHeading.X, newHeading.Y), newHeading.Z);
+        Heading = QiblahHeadingSample.From(newHeading.TrueHeading, newHeading.MagneticHeading,
+            newHeading.HeadingAccuracy, ToDateTimeOffset(newHeading.Timestamp), Fix?.Field, fieldMicrotesla);
         Changed?.Invoke();
     }
+
+    public override bool ShouldDisplayHeadingCalibration(CLLocationManager manager) => location == manager && takingHeading;
 
     public override void Failed(CLLocationManager manager, NSError error)
     {
@@ -247,16 +248,17 @@ internal sealed class QiblahSensors : CLLocationManagerDelegate
 
     private void StopHeading()
     {
-        if (takingHeading)
+        if (takingHeading && location is { } manager)
         {
-            location?.StopUpdatingHeading();
             takingHeading = false;
+            manager.StopUpdatingHeading();
+            manager.DismissHeadingCalibrationDisplay();
         }
         Heading = null;
-        if (motion is { } manager)
+        if (motion is { } motionManager)
         {
-            manager.StopDeviceMotionUpdates();
-            manager.Dispose();
+            motionManager.StopDeviceMotionUpdates();
+            motionManager.Dispose();
             motion = null;
         }
     }

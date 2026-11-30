@@ -83,7 +83,7 @@ internal sealed class SalahTabs : UITabBarController
         for (var index = 0; index < screens.Length; index++)
         {
             screens[index].Title = titles[index];
-            tabs[index].TabBarItem.Title = index == 3 ? state.Text("Valg", "Settings") : titles[index];
+            tabs[index].TabBarItem.Title = titles[index];
             tabs[index].TabBarItem.AccessibilityLabel = titles[index];
             screens[index].Refresh();
         }
