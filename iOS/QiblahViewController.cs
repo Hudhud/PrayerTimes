@@ -1,5 +1,3 @@
-using System.Globalization;
-using Application.Calendars;
 using Calculation;
 using Foundation;
 using UIKit;
@@ -8,15 +6,10 @@ namespace SalahTimes.iOS;
 
 internal sealed class QiblahViewController : PrayerViewController
 {
-    private const string CityKey = "qiblah-city";
-    private const string UseDeviceKey = "qiblah-use-device";
     private const string HapticsKey = "qiblah-alignment-haptics";
     private readonly NSUserDefaults preferences = NSUserDefaults.StandardUserDefaults;
     private readonly QiblahSensors sensors = new();
     private readonly QiblahHeading heading = new();
-    private PrayerCity? chosenCity;
-    private PrayerCity? calculatedCity;
-    private QiblahDirection? cityDirection;
     private bool active;
     private bool wasAligned;
     private NSObject[] observers = [];
@@ -31,7 +24,6 @@ internal sealed class QiblahViewController : PrayerViewController
 
     public QiblahViewController(PrayerAppState state) : base(state)
     {
-        chosenCity = state.Places.Find(preferences.StringForKey(CityKey));
         sensors.Changed += UpdatePresentation;
     }
 
@@ -99,7 +91,7 @@ internal sealed class QiblahViewController : PrayerViewController
             label.TextAlignment = UITextAlignment.Center;
         }
 
-        locate = RowButton(T("Start live-kompas", "Start live compass"), RequestDeviceLocation, "location");
+        locate = RowButton(T("Brug min placering", "Use my location"), RequestDeviceLocation, "location");
         locationSettings = RowButton(T("Åbn iOS-indstillinger", "Open iOS Settings"), OpenLocationSettings, "gearshape");
         var panel = new PrayerPanel(PrayerTheme.Surface, PrayerTheme.Outline, 22, 14);
         panel.AddArrangedSubview(source);
@@ -112,7 +104,6 @@ internal sealed class QiblahViewController : PrayerViewController
         panel.AddArrangedSubview(instructionLabel);
         Content.AddArrangedSubview(panel);
 
-        var city = RowButton(T("Vælg by", "Choose city"), OpenQiblahPlaces, "magnifyingglass");
         var hapticsLabel = Label(T("Haptisk signal ved justering", "Haptic cue when aligned"));
         hapticsLabel.IsAccessibilityElement = false;
         var haptics = new UISwitch
@@ -124,7 +115,7 @@ internal sealed class QiblahViewController : PrayerViewController
         haptics.ValueChanged += (_, _) => preferences.SetBool(haptics.On, HapticsKey);
         haptics.SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
         var hapticsRow = new UIStackView([hapticsLabel, haptics]) { Alignment = UIStackViewAlignment.Center, Spacing = 12 };
-        Content.AddArrangedSubview(Card(city, hapticsRow));
+        Content.AddArrangedSubview(Card(hapticsRow));
         UpdatePresentation();
     }
 
@@ -135,11 +126,7 @@ internal sealed class QiblahViewController : PrayerViewController
             return;
         }
         active = true;
-        if (preferences.BoolForKey(UseDeviceKey))
-        {
-            sensors.Start(InterfaceOrientationForHeading, allowPrompt: false);
-        }
-        UpdatePresentation();
+        sensors.Start(InterfaceOrientationForHeading, allowPrompt: false);
     }
 
     private void Pause()
@@ -153,22 +140,8 @@ internal sealed class QiblahViewController : PrayerViewController
 
     private void RequestDeviceLocation()
     {
-        preferences.SetBool(true, UseDeviceKey);
         heading.Reset();
         sensors.Start(InterfaceOrientationForHeading, allowPrompt: true);
-    }
-
-    private void OpenQiblahPlaces() =>
-        NavigationController?.PushViewController(new PlacesViewController(State, SelectCity, FallbackCity), animated: true);
-
-    private PrayerCity? FallbackCity => chosenCity ?? State.SelectedPlace;
-
-    private void SelectCity(PrayerCity city)
-    {
-        chosenCity = city;
-        preferences.SetString(city.Slug, CityKey);
-        preferences.SetBool(false, UseDeviceKey);
-        Pause();
     }
 
     private static void OpenLocationSettings() =>
@@ -182,27 +155,19 @@ internal sealed class QiblahViewController : PrayerViewController
             return;
         }
         var fix = sensors.Fix;
-        var city = fix is null ? FallbackCity : null;
-        if (!Equals(city, calculatedCity))
-        {
-            calculatedCity = city;
-            cityDirection = city is null ? null : CalculateCityBearing(city);
-        }
-
-        var direction = fix?.Direction ?? cityDirection;
-        var degrees = direction?.Degrees;
-        var (guidance, instruction) = GetInstruction(fix, direction);
+        var degrees = fix?.Direction.Degrees;
+        var (guidance, instruction) = GetInstruction(fix);
         var position = QiblahDialPosition.From(degrees, guidance, UIAccessibility.IsReduceMotionEnabled);
         var aligned = position.IsAligned;
         var denied = sensors.Status == QiblahLocationStatus.Denied;
         var pending = sensors.Status is QiblahLocationStatus.Finding or QiblahLocationStatus.WaitingForPermission;
         var settingsNeeded = denied || fix?.PrecisePermission == false;
-        var location = fix is not null
-            ? fix.CanGuide ? T("Din placering", "Your location") : T("Din omtrentlige placering", "Your approximate location")
-            : city is { } place ? T($"Omtrentlig placering · {place.Name}", $"Approximate location · {place.Name}")
-            : T("Ingen placering valgt", "No location selected");
-
-        SetText(source, location);
+        source.Hidden = fix is null;
+        if (fix is not null)
+        {
+            SetText(source, fix.CanGuide ? T("Din placering", "Your location")
+                : T("Din omtrentlige placering", "Your approximate location"));
+        }
         SetText(mode, position.IsLive ? T("Live-kompas", "Live compass") : T("Nord opad", "North-up view"));
         SetText(bearingLabel, degrees is { } bearing ? FormatBearing(bearing) : "");
         mode.Hidden = degrees is null;
@@ -218,9 +183,9 @@ internal sealed class QiblahViewController : PrayerViewController
             instructionLabel.AccessibilityLabel = instruction;
         }
         instructionLabel.TextColor = aligned ? PrayerTheme.CurrentAccent : PrayerTheme.Text;
-        locate.Hidden = denied || fix?.CanGuide == true;
-        locate.Enabled = !pending;
+        locate.Hidden = settingsNeeded || pending || fix?.CanGuide == true;
         locationSettings.Hidden = !settingsNeeded;
+        dial.Hidden = degrees is null;
         dial.Present(position);
 
         if (aligned && !wasAligned && active)
@@ -239,9 +204,9 @@ internal sealed class QiblahViewController : PrayerViewController
         wasAligned = aligned;
     }
 
-    private (QiblahGuidance? Guidance, string Instruction) GetInstruction(QiblahDeviceFix? fix, QiblahDirection? direction)
+    private (QiblahGuidance? Guidance, string Instruction) GetInstruction(QiblahDeviceFix? fix)
     {
-        if (fix?.CanGuide == true && direction is { Status: QiblahBearingStatus.Valid, Degrees: { } bearing } &&
+        if (fix is { CanGuide: true, Direction: { Status: QiblahBearingStatus.Valid, Degrees: { } bearing } } &&
             sensors.Heading is { } sample)
         {
             var tilt = sensors.Tilt;
@@ -266,18 +231,16 @@ internal sealed class QiblahViewController : PrayerViewController
         {
             heading.Reset();
         }
-        return (null, FallbackInstruction(fix, direction));
+        return (null, FallbackInstruction(fix));
     }
 
-    private string FallbackInstruction(QiblahDeviceFix? fix, QiblahDirection? direction)
+    private string FallbackInstruction(QiblahDeviceFix? fix)
     {
-        if (direction?.Status == QiblahBearingStatus.AtKaaba)
+        if (fix?.Direction.Status == QiblahBearingStatus.AtKaaba)
         {
-            return fix is null
-                ? T("Brug din præcise placering tæt på Kaabaen.", "Use your precise location near the Kaaba.")
-                : T("Følg vejledningen ved Kaabaen.", "Follow on-site guidance at the Kaaba.");
+            return T("Følg vejledningen ved Kaabaen.", "Follow on-site guidance at the Kaaba.");
         }
-        if (direction?.Status is QiblahBearingStatus.Ambiguous or QiblahBearingStatus.Pole or QiblahBearingStatus.Uncertain)
+        if (fix?.Direction.Status is QiblahBearingStatus.Ambiguous or QiblahBearingStatus.Pole or QiblahBearingStatus.Uncertain)
         {
             return T("Retningen er usikker ved denne placering.", "Direction is uncertain at this location.");
         }
@@ -289,9 +252,7 @@ internal sealed class QiblahViewController : PrayerViewController
                 QiblahLocationStatus.Finding => T("Finder din placering…", "Finding your location…"),
                 QiblahLocationStatus.Denied => T("Giv adgang til placering i iOS-indstillinger.", "Allow location access in iOS Settings."),
                 QiblahLocationStatus.Unavailable => T("Prøv igen udendørs for at finde din placering.", "Try again outdoors to find your location."),
-                _ => direction?.Degrees is null
-                    ? T("Vælg en by, eller brug din placering.", "Choose a city or use your location.")
-                    : T("Brug din placering til live-vejledning.", "Use your location for live guidance.")
+                _ => T("Giv adgang til placering for at finde Qiblah.", "Allow location to find the Qiblah.")
             };
         }
         if (!fix.PrecisePermission)
@@ -314,12 +275,6 @@ internal sealed class QiblahViewController : PrayerViewController
             _ => T("Flyt dig væk fra metal og magneter.", "Move away from metal and magnets.")
         };
     }
-
-    private static QiblahDirection? CalculateCityBearing(PrayerCity city) =>
-        double.TryParse(city.Latitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) &&
-        double.TryParse(city.Longitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude)
-            ? QiblahBearing.Calculate(latitude, longitude, QiblahBearing.CatalogUncertaintyMeters)
-            : null;
 
     private string FormatBearing(double bearing)
     {

@@ -18,7 +18,9 @@ internal sealed class QiblahDial : UIView
         ContentMode = UIViewContentMode.Redraw;
         IsAccessibilityElement = false;
         AccessibilityElementsHidden = true;
-        HeightAnchor.ConstraintEqualTo(WidthAnchor).Active = true;
+        var square = HeightAnchor.ConstraintEqualTo(WidthAnchor);
+        square.Priority = 999; // Let the stack collapse the dial while there is no bearing.
+        square.Active = true;
         cardinals = new[] { "N", east, "S", west }.Select((cardinal, index) => new UILabel
         {
             Text = cardinal,

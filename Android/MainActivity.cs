@@ -18,7 +18,7 @@ namespace SalahTimes.AndroidApp;
 [Activity(Exported = true, MainLauncher = true)]
 public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedPreferenceChangeListener
 {
-    private enum Screen { Today, Calendar, Settings, Places, Method, Qiblah, QiblahPlaces }
+    private enum Screen { Today, Calendar, Settings, Places, Method, Qiblah }
 
     private static readonly Color Background = Color.ParseColor("#101917");
     private static readonly Color Surface = Color.ParseColor("#182622");
@@ -67,7 +67,9 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         selectedDate = today;
         if (savedInstanceState is not null)
         {
-            screen = (Screen)savedInstanceState.GetInt("screen");
+            var savedScreen = (Screen)savedInstanceState.GetInt("screen");
+            // Return to the compass if an earlier version saved its city picker.
+            screen = Enum.IsDefined(savedScreen) ? savedScreen : Screen.Qiblah;
             returnScreen = (Screen)savedInstanceState.GetInt("return-screen");
             returnScrollPosition = savedInstanceState.GetInt("return-scroll");
             solarEventHelp = savedInstanceState.GetBoolean("solar-event-help");
@@ -172,12 +174,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
 
     public override void OnBackPressed()
     {
-        if (screen == Screen.QiblahPlaces)
-        {
-            HideKeyboard();
-            Show(Screen.Qiblah, scrollPosition: returnScrollPosition);
-        }
-        else if (screen is Screen.Places or Screen.Method)
+        if (screen is Screen.Places or Screen.Method)
         {
             if (screen == Screen.Places)
             {
@@ -231,7 +228,6 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
             case Screen.Places: RenderPlaces(); break;
             case Screen.Method: RenderMethod(); break;
             case Screen.Qiblah: RenderQiblah(); break;
-            case Screen.QiblahPlaces: RenderQiblahPlaces(); break;
         }
 
         if (screen is Screen.Today or Screen.Calendar or Screen.Qiblah or Screen.Settings)
@@ -271,7 +267,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         var row = new LinearLayout(this);
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetPadding(Dp(20), Dp(8), Dp(20), Dp(8));
-        if (screen is Screen.Places or Screen.Method or Screen.QiblahPlaces)
+        if (screen is Screen.Places or Screen.Method)
         {
             row.AddView(ActionButton(T("‹ Tilbage", "‹ Back"), () => OnBackPressed(), description: T("Tilbage", "Back")), new LinearLayout.LayoutParams(-2, -2));
             return row;

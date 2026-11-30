@@ -10,7 +10,7 @@ Vælg **Indstillinger → Tilføj 4 × 2-widget**, eller find **Salah Times 4 ×
 
 Under **Indstillinger → Notifikationer** kan du vælge, hvordan appen giver besked ved bønnetid. Vælg **Fra**, **Vibration** eller **Adhan-lyd**. Du kan høre den korte lyd i indstillingerne og åbne en adhan-besked for selv at afspille hele optagelsen fra Mekka. Påmindelsen 30 minutter før bøn har sin egen knap og vibrerer. Uden adgang til præcise alarmer kan Android forsinke leveringen.
 
-Fanen **Qiblah** viser retningen mod Kaaba. Vælg **Start live-kompas**, hold telefonen fladt, og drej, til Kaaba-markøren er øverst. Telefonens top peger nu mod Kaabaen. Du kan også vælge en by offline for at se retningen i forhold til nord. Stedvalg på fanen gælder kun Qiblah.
+Fanen **Qiblah** bruger telefonens aktuelle placering til at vise retningen mod Kaaba. Giv adgang til placering, hvis du bliver bedt om det. Hold telefonen fladt, og drej, til Kaaba-markøren er øverst. Telefonens top peger nu mod Kaabaen.
 
 Hvis du har den tidligere smalle widget på startskærmen, skal du fjerne den og tilføje widgetten igen efter opdateringen for at få størrelsen 4 × 2.
 

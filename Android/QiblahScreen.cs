@@ -1,17 +1,14 @@
-using System.Globalization;
 using Android.Animation;
 using Android.Hardware;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
-using Application.Calendars;
 using Calculation;
 
 namespace SalahTimes.AndroidApp;
 
 public sealed partial class MainActivity
 {
-    private const string QiblahCityKey = "qiblah-city";
     private readonly QiblahHeading qiblahHeading = new();
     private QiblahCompass qiblahCompass = null!;
     private TextView qiblahSource = null!;
@@ -20,9 +17,6 @@ public sealed partial class MainActivity
     private TextView qiblahHint = null!;
     private TextView qiblahInstruction = null!;
     private Button qiblahUseDevice = null!;
-    private PrayerCity? qiblahSelectedCity;
-    private PrayerCity? qiblahCatalogCity;
-    private QiblahDirection? qiblahCatalogDirection;
     private QiblahSensor? qiblahSensor;
     private bool qiblahSensorUnavailable;
     private QiblahSensorReading? qiblahReading;
@@ -31,7 +25,6 @@ public sealed partial class MainActivity
 
     private void RenderQiblah()
     {
-        qiblahSelectedCity = places.Find(preferences.GetString(QiblahCityKey, null));
         AddHeading("Qiblah");
         qiblahSource = QiblahLabel(15, bold: true, bottom: 12);
         qiblahSource.AccessibilityLiveRegion = AccessibilityLiveRegion.Polite;
@@ -43,7 +36,6 @@ public sealed partial class MainActivity
         content.AddView(qiblahCompass, MatchWidth(bottom: 12));
         qiblahBearing = QiblahLabel(21, bold: true, bottom: 4);
         qiblahInstruction = QiblahLabel(17, bold: true, bottom: 14);
-        content.AddView(ActionButton(T("Vælg en by", "Choose a city"), OpenQiblahPlaces), MatchWidth());
 
         UpdateQiblahView();
         StartQiblahTracking();
@@ -57,25 +49,6 @@ public sealed partial class MainActivity
         return label;
     }
 
-    private void OpenQiblahPlaces()
-    {
-        returnScrollPosition = scroll.ScrollY;
-        Show(Screen.QiblahPlaces);
-    }
-
-    private void RenderQiblahPlaces()
-    {
-        AddHeading(T("Vælg en by til Qiblah", "Choose a city for Qiblah"));
-        AddPlaceSearch(city =>
-        {
-            using var edit = preferences.Edit();
-            edit?.PutString(QiblahCityKey, city.Slug)?.PutBoolean(QiblahUseDeviceKey, false)?.Apply();
-            qiblahLocationStatus = null;
-            HideKeyboard();
-            Show(Screen.Qiblah);
-        });
-    }
-
     private void UpdateQiblahView()
     {
         if (screen != Screen.Qiblah)
@@ -84,25 +57,12 @@ public sealed partial class MainActivity
         }
 
         var now = DateTimeOffset.UtcNow;
-        var city = qiblahSelectedCity ?? (HasSelectedPlace ? place : null);
-        if (qiblahCatalogCity != city)
-        {
-            qiblahCatalogCity = city;
-            qiblahCatalogDirection = city is not null &&
-                double.TryParse(city.Latitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) &&
-                double.TryParse(city.Longitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude)
-                ? QiblahBearing.Calculate(latitude, longitude, QiblahBearing.CatalogUncertaintyMeters)
-                : null;
-        }
         var fix = qiblahFix is { IsCurrent: true } current ? current : null;
         var liveFix = fix?.IsLive(now) == true;
-        var direction = fix?.Direction ?? qiblahCatalogDirection;
+        var direction = fix?.Direction;
         var bearing = direction?.Degrees;
-        var source = fix is not null
-            ? liveFix ? T("Placering fra telefonen", "Device location")
-                : T("Omtrentlig placering fra telefonen", "Approximate device location")
-            : city is not null ? T($"{city.Name} · Omtrentlig placering", $"{city.Name} · Approximate location")
-                : T("Intet sted valgt", "No location selected");
+        var source = fix is null ? null : liveFix ? T("Din placering", "Your location")
+            : T("Din omtrentlige placering", "Your approximate location");
         SetQiblahLabel(qiblahSource, source);
         if (bearing is { } degrees)
         {
@@ -138,6 +98,7 @@ public sealed partial class MainActivity
         var position = QiblahDialPosition.From(bearing, guidance, qiblahReducedMotion);
         var instruction = QiblahInstruction(direction, guidance, fix, liveFix, findingLocation, weakField);
         var aligned = position.IsAligned;
+        qiblahCompass.Visibility = bearing is null ? ViewStates.Gone : ViewStates.Visible;
         qiblahCompass.SetPosition(position);
         var mode = (position.IsLive, bearing is not null, weakField) switch
         {
@@ -165,12 +126,12 @@ public sealed partial class MainActivity
                 ? FeedbackConstants.Confirm : FeedbackConstants.KeyboardTap);
         }
 
-        var needsPrecisePermission = fix is { PrecisePermission: false };
-        SetQiblahLabel(qiblahUseDevice, liveFix ? null : needsPrecisePermission
-            ? T("Tillad præcis placering", "Allow precise location")
-            : LocationPermissionBlocked ? T("Åbn appindstillinger", "Open app settings")
-            : T("Start live-kompas", "Start live compass"));
-        qiblahUseDevice.Enabled = !findingLocation;
+        var action = liveFix || findingLocation ? null
+            : LocationPermissionBlocked || (HasLocationPermission && !PreciseLocationAllowed)
+                ? T("Åbn appindstillinger", "Open app settings")
+            : HasLocationPermission ? T("Prøv igen", "Try again")
+            : T("Tillad placering", "Allow location");
+        SetQiblahLabel(qiblahUseDevice, action);
     }
 
     private QiblahGuidance? LiveQiblahGuidance(QiblahDeviceFix fix, double bearing, DateTimeOffset now)
@@ -237,10 +198,10 @@ public sealed partial class MainActivity
                 ? fix.PrecisePermission
                     ? T("Gå udendørs for at få en mere præcis placering.", "Move outdoors for a more precise location.")
                     : T("Tillad præcis placering for at bruge kompasset.", "Allow precise location to use live guidance.")
-                : direction is null ? T("Brug din placering, eller vælg en by.", "Use your location or choose a city.")
-                : qiblahPositionListener is not null
-                    ? T("Placeringen kunne ikke opdateres. Prøv igen udendørs.", "Location could not be refreshed. Try again outdoors.")
-                    : T("Brug din placering til at få vejledning med kompasset.", "Use your location for live guidance."));
+                : HasLocationPermission
+                    ? T("Din aktuelle placering kunne ikke findes. Prøv igen udendørs.",
+                        "Your current location could not be found. Try again outdoors.")
+                    : T("Giv adgang til placering for at finde Qiblah.", "Allow location to find the Qiblah."));
         }
         if (qiblahField?.Result is null)
         {

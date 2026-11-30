@@ -116,7 +116,7 @@ public sealed partial class MainActivity
         CancelLocationLookup();
         locationSuggestion = null;
         locationStatus = null;
-        if (screen is not (Screen.Places or Screen.Method or Screen.QiblahPlaces))
+        if (screen is not (Screen.Places or Screen.Method))
         {
             Show(screen);
         }
