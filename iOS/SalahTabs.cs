@@ -34,6 +34,7 @@ internal sealed class SalahTabs : UITabBarController
         });
         screens = [today, calendar, new QiblahViewController(state), new SettingsViewController(state, reminders)];
         tabs = screens.Select(screen => new UINavigationController(screen)).ToArray();
+        var titles = TabTitles();
         var icons = new[] { "sun.max", "calendar", "location.north.circle", "gearshape" };
         for (var index = 0; index < tabs.Length; index++)
         {
@@ -42,8 +43,14 @@ internal sealed class SalahTabs : UITabBarController
             bar.ScrollEdgeAppearance = navigationAppearance;
             bar.CompactAppearance = navigationAppearance;
             bar.TintColor = PrayerTheme.Accent;
-            tabs[index].TabBarItem = new UITabBarItem("", UIImage.GetSystemImage(icons[index]), index);
+            var title = titles[index];
+            screens[index].Title = title;
+            tabs[index].TabBarItem = new UITabBarItem(title, UIImage.GetSystemImage(icons[index]), index)
+            {
+                AccessibilityLabel = title
+            };
         }
+        // iOS measures these titles when attaching the tab items.
         ViewControllers = tabs;
 #if SIMULATOR_TAB_SCREENSHOTS
         var arguments = Foundation.NSProcessInfo.ProcessInfo.Arguments;
@@ -79,13 +86,28 @@ internal sealed class SalahTabs : UITabBarController
 
     private void Refresh()
     {
-        var titles = new[] { state.Text("I dag", "Today"), state.Text("Kalender", "Calendar"), "Qiblah", state.Text("Indstillinger", "Settings") };
+        var titles = TabTitles();
+        var titlesChanged = false;
         for (var index = 0; index < screens.Length; index++)
         {
-            screens[index].Title = titles[index];
-            tabs[index].TabBarItem.Title = titles[index];
-            tabs[index].TabBarItem.AccessibilityLabel = titles[index];
+            var item = tabs[index].TabBarItem;
+            var title = titles[index];
+            if (item.Title != title)
+            {
+                screens[index].Title = title;
+                item.Title = title;
+                item.AccessibilityLabel = title;
+                titlesChanged = true;
+            }
             screens[index].Refresh();
         }
+        if (titlesChanged)
+        {
+            TabBar.SetNeedsLayout();
+            TabBar.LayoutIfNeeded();
+        }
     }
+
+    private string[] TabTitles() =>
+        [state.Text("I dag", "Today"), state.Text("Kalender", "Calendar"), "Qiblah", state.Text("Indstillinger", "Settings")];
 }

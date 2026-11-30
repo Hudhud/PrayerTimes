@@ -88,8 +88,8 @@ jobs:
           printf '%s\n' "$launched"
           pid=${launched##*: }
           sleep 5
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Salah-Times-iOS.png"
           if ! kill -0 "$pid"; then
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Salah-Times-iOS-launch-failed.png" || true
             for output in "$stdout" "$stderr"; do
               if test -f "$output"; then
                 tail -100 "$output"
@@ -111,6 +111,7 @@ jobs:
           done
           "$RUNNER_TEMP/check-widget" "$snapshot"
           if grep -F 'Prayer widget update failed:' "$stderr" "$stdout"; then exit 1; fi
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Salah-Times-iOS.png"
           for screen in calendar qiblah settings; do
             xcrun simctl terminate "$device" dk.salahtimes.ios
             launched=$(xcrun simctl launch --stdout="$RUNNER_TEMP/Salah-Times-iOS-$screen-stdout.log" \
