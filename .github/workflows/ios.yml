@@ -41,7 +41,7 @@ jobs:
         run: >-
           dotnet build iOS/SalahTimes.iOS.csproj -c Release
           -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false
-          -p:SimulatorTabScreenshots=true -p:IncludeAdhanTestAudio=true
+          -p:SimulatorTabScreenshots=true
           -o "$RUNNER_TEMP/salahtimes-build"
       - name: Verify and archive simulator app
         run: |
@@ -49,8 +49,8 @@ jobs:
           test -f "$app/prayer-places.json"
           test -f "$app/prayer-cities-world.json"
           test -f "$app/PrivacyInfo.xcprivacy"
-          test -s "$app/adhan-alert.wav"
-          test -s "$app/adhan-full.m4a"
+          cmp "$app/adhan-alert.wav" Mobile/Audio/adhan-alert.wav
+          cmp "$app/adhan-full.m4a" Mobile/Audio/adhan-full.m4a
           widget="$app/PlugIns/SalahWidget.appex"
           test -x "$widget/SalahWidget"
           test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$widget/Info.plist")" = com.apple.widgetkit-extension

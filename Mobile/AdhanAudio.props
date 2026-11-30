@@ -1,7 +1,8 @@
 <Project>
-  <PropertyGroup Condition="'$(AdhanAlertAsset)' == '' and '$(AdhanFullAsset)' == '' and ('$(Configuration)' == 'Debug' or '$(IncludeAdhanTestAudio)' == 'true')">
-    <AdhanAlertAsset>$(MSBuildThisFileDirectory)Audio/adhan-alert-test.wav</AdhanAlertAsset>
-    <AdhanFullAsset>$(MSBuildThisFileDirectory)Audio/adhan-full-test.m4a</AdhanFullAsset>
+  <PropertyGroup Condition="'$(AdhanAlertAsset)' == '' and '$(AdhanFullAsset)' == ''">
+    <_AdhanAudioSuffix Condition="'$(IncludeAdhanTestAudio)' == 'true'">-test</_AdhanAudioSuffix>
+    <AdhanAlertAsset>$(MSBuildThisFileDirectory)Audio/adhan-alert$(_AdhanAudioSuffix).wav</AdhanAlertAsset>
+    <AdhanFullAsset>$(MSBuildThisFileDirectory)Audio/adhan-full$(_AdhanAudioSuffix).m4a</AdhanFullAsset>
   </PropertyGroup>
   <Target Name="ValidateAdhanAudio" BeforeTargets="PrepareForBuild">
     <Error Condition="('$(AdhanAlertAsset)' != '' or '$(AdhanFullAsset)' != '') and (!Exists('$(AdhanAlertAsset)') or !Exists('$(AdhanFullAsset)'))"

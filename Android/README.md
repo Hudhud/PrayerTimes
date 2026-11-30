@@ -8,7 +8,7 @@ Med automatisk placering kan du slå **Opdatér sted i baggrunden** til under **
 
 Vælg **Indstillinger → Tilføj 4 × 2-widget**, eller find **Salah Times 4 × 2** i Androids widgetmenu på startskærmen. Widgetten viser dagens tider, solopgang og en live nedtælling til næste bøn. Datoen og klokkeslættet viser, hvornår tidsplanen sidst blev opdateret. Hvis Android forsinker skiftet til næste bøn, kan nedtællingen vise et negativt tal, indtil widgetten opdateres. Tryk på widgetten for at åbne appen og opdatere tiderne.
 
-Under **Indstillinger → Notifikationer** kan du vælge, hvordan appen giver besked ved bønnetid. Vælg **Fra**, **Vibration** eller **Adhan-lyd**, når appen indeholder en optagelse. Du kan høre den korte lyd i indstillingerne og åbne en adhan-besked for selv at afspille hele optagelsen. Påmindelsen 30 minutter før bøn har sin egen knap og vibrerer. Uden adgang til præcise alarmer kan Android forsinke leveringen.
+Under **Indstillinger → Notifikationer** kan du vælge, hvordan appen giver besked ved bønnetid. Vælg **Fra**, **Vibration** eller **Adhan-lyd**. Du kan høre den korte lyd i indstillingerne og åbne en adhan-besked for selv at afspille hele optagelsen fra Mekka. Påmindelsen 30 minutter før bøn har sin egen knap og vibrerer. Uden adgang til præcise alarmer kan Android forsinke leveringen.
 
 Fanen **Qiblah** viser retningen mod Kaaba. Brug telefonens placering til kompasvejledning, når sensorerne giver en pålidelig kurs, eller søg efter en by offline for at se retningen i forhold til nord. Stedvalg på fanen gælder kun Qiblah.
 
@@ -25,7 +25,7 @@ dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFor
 
 APK’en findes under `Android/bin/Release/net10.0-android36.0/`. Den kræver Android 8.0 eller nyere. Brug samme signeringsnøgle og en højere versionskode til opdateringer af en installeret APK.
 
-Til test af adhan-lyd kan du tilføje `-p:IncludeAdhanTestAudio=true` til en Release-build. Se pakken med [testlyde og oplysninger om optagelsen](../Mobile/Audio/README.md).
+Til test med syntetisk lyd kan du tilføje `-p:IncludeAdhanTestAudio=true`. [Testlyde og oplysninger om optagelsen](../Mobile/Audio/README.md)
 
 Hvis du vil bygge en test-APK, som kan installeres ved siden af både appen og den tidligere preview, kan du bruge et særskilt pakke-id:
 
