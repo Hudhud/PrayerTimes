@@ -51,8 +51,9 @@ public sealed partial class MainActivity
 
             paint.SetStyle(Paint.Style.Stroke);
             paint.StrokeWidth = radius * 0.010f;
-            paint.Color = Outline;
+            paint.Color = !position.IsLive && position.Level is null ? Warning : Outline;
             canvas.DrawCircle(0, 0, radius, paint);
+            paint.Color = Outline;
             canvas.DrawCircle(0, 0, radius * 0.57f, paint);
             if (position.NorthAngle is { } rotation)
             {
@@ -63,20 +64,45 @@ public sealed partial class MainActivity
             if (position.MarkerAngle is { } markerAngle)
             {
                 var markerCenter = CompassPoint(markerAngle, radius * 0.47f);
-                paint.Color = Accent;
-                paint.StrokeWidth = radius * 0.018f;
-                canvas.DrawLine(0, 0, markerCenter.X, markerCenter.Y, paint);
+                if (position.Level is null)
+                {
+                    paint.Color = Accent;
+                    paint.StrokeWidth = radius * 0.018f;
+                    canvas.DrawLine(0, 0, markerCenter.X, markerCenter.Y, paint);
+                }
                 DrawKaaba(canvas, markerCenter, radius * 0.12f);
             }
 
-            paint.SetStyle(Paint.Style.Fill);
-            paint.Color = Muted;
-            canvas.DrawCircle(0, 0, radius * 0.022f, paint);
+            if (position.Level is { } level)
+            {
+                DrawLevel(canvas, radius, level);
+            }
+            else
+            {
+                paint.SetStyle(Paint.Style.Fill);
+                paint.Color = Muted;
+                canvas.DrawCircle(0, 0, radius * 0.022f, paint);
+            }
             if (position.IsLive)
             {
                 DrawAlignmentMark(canvas, radius);
             }
             canvas.Restore();
+        }
+
+        private void DrawLevel(Canvas canvas, float radius, QiblahLevel level)
+        {
+            paint.SetStyle(Paint.Style.Stroke);
+            paint.StrokeWidth = radius * 0.013f;
+            paint.Color = Warning;
+            canvas.DrawCircle(0, 0, radius * 0.30f, paint);
+            canvas.DrawCircle(0, 0, radius * 0.067f, paint);
+            if (level.IsFaceUp)
+            {
+                paint.SetStyle(Paint.Style.Fill);
+                var travel = radius * 0.22f;
+                canvas.DrawCircle((float)level.OffsetX * travel, (float)level.OffsetY * travel, radius * 0.05f, paint);
+            }
         }
 
         private void DrawTicks(Canvas canvas, float radius, double rotation)

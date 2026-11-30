@@ -31,6 +31,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
     private static readonly Color CurrentAccent = Color.ParseColor("#A7E5CE");
     private static readonly Color CurrentSurface = Color.ParseColor("#224337");
     private static readonly Color CurrentOutline = Color.ParseColor("#598D79");
+    private static readonly Color Warning = Color.ParseColor("#FFB3A1");
 
     private readonly DanishTime clock = new(TimeProvider.System);
     private LocalPrayerSchedule schedule = null!;

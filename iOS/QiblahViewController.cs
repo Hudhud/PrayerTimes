@@ -156,9 +156,11 @@ internal sealed class QiblahViewController : PrayerViewController
         }
         var fix = sensors.Fix;
         var degrees = fix?.Direction.Degrees;
-        var (guidance, instruction) = GetInstruction(fix);
-        var position = QiblahDialPosition.From(degrees, guidance, UIAccessibility.IsReduceMotionEnabled);
+        var level = sensors.Level;
+        var (guidance, instruction) = GetInstruction(fix, level);
+        var position = QiblahDialPosition.From(degrees, guidance, UIAccessibility.IsReduceMotionEnabled, level);
         var aligned = position.IsAligned;
+        var paused = !position.IsLive && degrees is not null;
         var denied = sensors.Status == QiblahLocationStatus.Denied;
         var pending = sensors.Status is QiblahLocationStatus.Finding or QiblahLocationStatus.WaitingForPermission;
         var settingsNeeded = denied || fix?.PrecisePermission == false;
@@ -168,13 +170,21 @@ internal sealed class QiblahViewController : PrayerViewController
             SetText(source, fix.CanGuide ? T("Din placering", "Your location")
                 : T("Din omtrentlige placering", "Your approximate location"));
         }
-        SetText(mode, position.IsLive ? T("Live-kompas", "Live compass") : T("Nord opad", "North-up view"));
+        mode.TextColor = paused ? PrayerTheme.Warning : PrayerTheme.Muted;
+        hint.TextColor = paused ? PrayerTheme.Warning : PrayerTheme.Text;
+        SetText(mode, position.IsLive ? T("Live-kompas", "Live compass")
+            : T("Live-kompas på pause · Nord opad", "Live compass paused · North-up view"));
         SetText(bearingLabel, degrees is { } bearing ? FormatBearing(bearing) : "");
         mode.Hidden = degrees is null;
-        SetText(hint, position.IsLive
-            ? T("Hold telefonen fladt, og drej, til Kaaba-markøren er øverst.",
-                "Hold the phone flat and turn until the Kaaba marker is at the top.")
-            : instruction);
+        SetText(hint, position switch
+        {
+            { IsLive: true } => T("Hold telefonen fladt, og drej, til Kaaba-markøren er øverst.",
+                "Hold the phone flat and turn until the Kaaba marker is at the top."),
+            { Level.IsFaceUp: true } => T("Hold telefonen fladt, så boblen kommer ind i midten.",
+                "Hold the phone flat to center the bubble."),
+            { Level.IsFaceUp: false } => T("Vend telefonen, så skærmen vender opad.", "Turn the phone screen-side up."),
+            _ => instruction
+        });
         bearingLabel.Hidden = degrees is null;
         instructionLabel.Hidden = !position.IsLive;
         SetText(instructionLabel, aligned ? $"✓ {instruction}" : instruction);
@@ -204,14 +214,14 @@ internal sealed class QiblahViewController : PrayerViewController
         wasAligned = aligned;
     }
 
-    private (QiblahGuidance? Guidance, string Instruction) GetInstruction(QiblahDeviceFix? fix)
+    private (QiblahGuidance? Guidance, string Instruction) GetInstruction(QiblahDeviceFix? fix, QiblahLevel? level)
     {
+        var now = DateTimeOffset.UtcNow;
         if (fix is { CanGuide: true, Direction: { Status: QiblahBearingStatus.Valid, Degrees: { } bearing } } &&
             sensors.Heading is { } sample)
         {
-            var tilt = sensors.Tilt;
-            var guidance = heading.Update(bearing, sample.Degrees, sample.Timestamp, DateTimeOffset.UtcNow,
-                tilt == QiblahTiltStatus.Flat, sample.IsReliable && tilt != QiblahTiltStatus.Unavailable);
+            var guidance = heading.Update(bearing, sample.Degrees, sample.Timestamp, now,
+                level?.IsFlat == true, sample.IsReliable);
             if (guidance.Status == QiblahHeadingStatus.Aligned)
             {
                 return (guidance, T("Telefonens top peger mod Kaabaen.", "The top of your phone points toward the Kaaba."));
@@ -231,10 +241,10 @@ internal sealed class QiblahViewController : PrayerViewController
         {
             heading.Reset();
         }
-        return (null, FallbackInstruction(fix));
+        return (null, FallbackInstruction(fix, level, now));
     }
 
-    private string FallbackInstruction(QiblahDeviceFix? fix)
+    private string FallbackInstruction(QiblahDeviceFix? fix, QiblahLevel? level, DateTimeOffset now)
     {
         if (fix?.Direction.Status == QiblahBearingStatus.AtKaaba)
         {
@@ -263,16 +273,23 @@ internal sealed class QiblahViewController : PrayerViewController
         {
             return T("Gå udenfor for at få en mere præcis placering.", "Move outdoors for a better location fix.");
         }
-        if (!sensors.HasCompass || sensors.Tilt == QiblahTiltStatus.Unavailable)
+        if (!sensors.HasCompass || !sensors.HasMotion)
         {
             return T("Live-kompasset er ikke tilgængeligt på denne enhed.", "Live compass is unavailable on this device.");
         }
-        return sensors.Tilt switch
+        var sample = sensors.Heading;
+        var hasCurrentHeading = sample is not null && QiblahHeading.IsCurrent(sample.Timestamp, now);
+        if (hasCurrentHeading && sample?.HasMagneticInterference == true)
         {
-            QiblahTiltStatus.Tilted => T("Hold telefonen fladt.", "Hold your phone flat."),
-            QiblahTiltStatus.Waiting => T("Hold telefonen fladt og stille.", "Hold your phone flat and still."),
-            _ when sensors.Heading is null => T("Hold telefonen stille.", "Hold your phone still."),
-            _ => T("Flyt dig væk fra metal og magneter.", "Move away from metal and magnets.")
+            return T("Mulig magnetisk forstyrrelse. Fjern magnetisk cover eller holder, gå væk fra metal, og hold telefonen fladt.",
+                "Possible magnetic interference. Remove any magnetic case or mount, move away from metal, then hold your phone flat.");
+        }
+        return level switch
+        {
+            null => T("Hold telefonen fladt og stille.", "Hold your phone flat and still."),
+            _ when !hasCurrentHeading => T("Venter på en kompasaflæsning…", "Waiting for a compass reading…"),
+            _ => T("Kompasaflæsningen er usikker. Følg iPhones kalibreringsvejledning, hvis den vises.",
+                "Compass reading is unreliable. Follow the iPhone calibration prompt if it appears.")
         };
     }
 

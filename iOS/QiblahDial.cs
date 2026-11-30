@@ -89,8 +89,9 @@ internal sealed class QiblahDial : UIView
         var gold = Resolved(PrayerTheme.Accent);
         context.SetLineCap(CGLineCap.Round);
         context.SetLineWidth(1);
-        context.SetStrokeColor(outline);
+        context.SetStrokeColor(!position.IsLive && position.Level is null ? Resolved(PrayerTheme.Warning) : outline);
         context.StrokeEllipseInRect(Box(CenterPoint, Radius * 2));
+        context.SetStrokeColor(outline);
         context.StrokeEllipseInRect(Box(CenterPoint, Radius * 1.04));
         if (position.NorthAngle is { } north)
         {
@@ -130,12 +131,40 @@ internal sealed class QiblahDial : UIView
         if (position.MarkerAngle is { } angleToKaaba)
         {
             var marker = Point(angleToKaaba, Radius * 0.82);
-            context.SetLineWidth(2);
-            context.SetStrokeColor(gold);
-            StrokeLine(context, Point(angleToKaaba, Radius * 0.08), Point(angleToKaaba, Radius * 0.82 - 11));
+            if (position.Level is null)
+            {
+                context.SetLineWidth(2);
+                context.SetStrokeColor(gold);
+                StrokeLine(context, Point(angleToKaaba, Radius * 0.08), Point(angleToKaaba, Radius * 0.82 - 11));
+            }
             context.SetFillColor(gold);
             context.FillEllipseInRect(Box(marker, 24));
-            context.FillEllipseInRect(Box(CenterPoint, 6));
+            if (position.Level is null)
+            {
+                context.FillEllipseInRect(Box(CenterPoint, 6));
+            }
+        }
+        if (position.Level is { } level)
+        {
+            DrawLevel(context, level);
+        }
+    }
+
+    private void DrawLevel(CGContext context, QiblahLevel level)
+    {
+        var center = CenterPoint;
+        var radius = Radius;
+        var warning = Resolved(PrayerTheme.Warning);
+        context.SetStrokeColor(warning);
+        context.SetLineWidth((NFloat)Math.Max(1, radius * 0.013));
+        context.StrokeEllipseInRect(Box(center, radius * 0.60));
+        context.StrokeEllipseInRect(Box(center, radius * 0.134));
+        if (level.IsFaceUp)
+        {
+            var travel = radius * 0.22;
+            var bubble = new CGPoint(center.X + level.OffsetX * travel, center.Y + level.OffsetY * travel);
+            context.SetFillColor(warning);
+            context.FillEllipseInRect(Box(bubble, radius * 0.10));
         }
     }
 
