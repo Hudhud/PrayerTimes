@@ -1,7 +1,9 @@
 using Android.App;
 using Android.Content;
+using Android.Media;
 using Application.Calendars;
 using Calculation;
+using Uri = Android.Net.Uri;
 
 namespace SalahTimes.AndroidApp;
 
@@ -19,13 +21,14 @@ namespace SalahTimes.AndroidApp;
 public sealed class PrayerNotificationReceiver : BroadcastReceiver
 {
     internal const string ReminderKey = "prayer-reminders";
-    internal const string AdhanKey = "silent-adhan";
+    internal const string ReminderChannel = "prayer-reminders-vibration";
+    internal const string OpenAdhanAction = "dk.salahtimes.android.OPEN_ADHAN";
     private const string DueAction = "dk.salahtimes.android.PRAYER_NOTICE";
     private const string RecoveryAction = "dk.salahtimes.android.PRAYER_NOTICE_RECOVERY";
     private const string ArmedDueKey = "prayer-notice-armed-due";
     private const string ArmedScheduleKey = "prayer-notice-armed-schedule";
-    private const string ReminderChannel = "prayer-reminders-vibration";
     private const string AdhanChannel = "adhan-vibration";
+    private const string SoundAdhanChannel = "adhan-sound";
     private const string PreviousReminderChannel = "prayer-reminders-silent";
     private const string PreviousAdhanChannel = "adhan-silent";
     private static readonly TimeSpan ReminderLead = TimeSpan.FromMinutes(30);
@@ -63,37 +66,78 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
     internal static void Reschedule(Context context) => Schedule(context, clockChanged: false);
 
     internal static bool Enabled(ISharedPreferences settings) =>
-        settings.GetBoolean(ReminderKey, false) || settings.GetBoolean(AdhanKey, false);
+        settings.GetBoolean(ReminderKey, false) || PrayerPreferences.PrayerStartMode(settings) != AdhanMode.Off;
 
-    internal static bool HasDeliverableCategory(Context context, ISharedPreferences settings) =>
-        Enabled(settings) && context.GetSystemService(Context.NotificationService) is NotificationManager notifications &&
-        notifications.AreNotificationsEnabled() &&
-        (CategoryEnabled(settings, notifications, ReminderKey) || CategoryEnabled(settings, notifications, AdhanKey));
+    internal static bool HasDeliverableCategory(Context context, ISharedPreferences settings)
+    {
+        if (context.GetSystemService(Context.NotificationService) is not NotificationManager notifications ||
+            !notifications.AreNotificationsEnabled())
+        {
+            return false;
+        }
+
+        var selected = PrayerPreferences.PrayerStartMode(settings);
+        var effective = EffectiveMode(context, selected);
+        return ReminderEnabled(settings, notifications) ||
+            (CanDeliverAdhan(notifications, selected, effective) &&
+             (selected == effective || CanUseVibrationFallback(notifications, allowMissingSoundChannel: true, checkDnd: false)));
+    }
 
     internal static bool CanPost(Context context) =>
         context.GetSystemService(Context.NotificationService) is NotificationManager manager && manager.AreNotificationsEnabled();
 
-    internal static string ChannelId(string key) => key == ReminderKey ? ReminderChannel : AdhanChannel;
+    internal static string AdhanChannelId(AdhanMode mode) => mode == AdhanMode.Sound ? SoundAdhanChannel : AdhanChannel;
 
-    internal static bool ChannelBlocked(Context context, string key) =>
-        context.GetSystemService(Context.NotificationService) is NotificationManager manager && ChannelBlocked(manager, key);
+    internal static AdhanMode EffectiveMode(Context context, AdhanMode selected) =>
+        selected == AdhanMode.Sound && !AdhanSoundProvider.RecordingsAvailable(context) ? AdhanMode.Standard : selected;
 
-    private static bool ChannelBlocked(NotificationManager manager, string key)
+    internal static bool ChannelBlocked(Context context, string channelId) =>
+        context.GetSystemService(Context.NotificationService) is NotificationManager manager && ChannelBlocked(manager, channelId);
+
+    private static bool ChannelBlocked(NotificationManager manager, string channelId)
     {
-        using var channel = manager.GetNotificationChannel(ChannelId(key)) ??
-            manager.GetNotificationChannel(key == ReminderKey ? PreviousReminderChannel : PreviousAdhanChannel);
-        return channel?.Importance == NotificationImportance.None;
+        using var channel = manager.GetNotificationChannel(channelId);
+        if (channel is not null)
+        {
+            return channel.Importance == NotificationImportance.None;
+        }
+
+        if (channelId == SoundAdhanChannel)
+        {
+            // Until the sound channel exists, a block on the old prayer-start category still applies.
+            return ChannelBlocked(manager, AdhanChannel);
+        }
+
+        using var previous = manager.GetNotificationChannel(channelId == ReminderChannel ? PreviousReminderChannel : PreviousAdhanChannel);
+        return previous?.Importance == NotificationImportance.None;
     }
 
-    private static bool CategoryEnabled(ISharedPreferences settings, NotificationManager manager, string key) =>
-        settings.GetBoolean(key, false) && !ChannelBlocked(manager, key);
+    private static bool ReminderEnabled(ISharedPreferences settings, NotificationManager manager) =>
+        settings.GetBoolean(ReminderKey, false) && !ChannelBlocked(manager, ReminderChannel);
+
+    private static bool CanDeliverAdhan(NotificationManager manager, AdhanMode selected, AdhanMode effective) =>
+        selected != AdhanMode.Off && !ChannelBlocked(manager, AdhanChannelId(selected)) &&
+        (selected == effective || !ChannelBlocked(manager, AdhanChannelId(effective)));
+
+    internal static bool CanUseVibrationWithoutRecordings(Context context) =>
+        context.GetSystemService(Context.NotificationService) is NotificationManager manager &&
+        CanUseVibrationFallback(manager, allowMissingSoundChannel: true);
 
     internal static bool CanScheduleExactly(Context context) =>
         !OperatingSystem.IsAndroidVersionAtLeast(31) ||
         (context.GetSystemService(Context.AlarmService) is AlarmManager alarms && alarms.CanScheduleExactAlarms());
 
-    internal static bool HandlesPrayerRefresh(Context context, ISharedPreferences settings) =>
-        settings.GetBoolean(AdhanKey, false) && CanPost(context) && !ChannelBlocked(context, AdhanKey) && CanScheduleExactly(context);
+    internal static bool HandlesPrayerRefresh(Context context, ISharedPreferences settings)
+    {
+        if (!CanScheduleExactly(context) || context.GetSystemService(Context.NotificationService) is not NotificationManager notifications ||
+            !notifications.AreNotificationsEnabled())
+        {
+            return false;
+        }
+
+        var selected = PrayerPreferences.PrayerStartMode(settings);
+        return CanDeliverAdhan(notifications, selected, EffectiveMode(context, selected));
+    }
 
     private static void Schedule(Context context, bool clockChanged)
     {
@@ -104,7 +148,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         }
 
         var settings = PrayerPreferences.Open(context);
-        if (!Enabled(settings) || !settings.Contains(PrayerPreferences.PlaceKey) || !notifications.AreNotificationsEnabled())
+        if (!Enabled(settings))
         {
             CancelAlarms(context, alarms, settings);
             return;
@@ -115,19 +159,33 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             var language = new AppLanguage(settings);
             CreateChannel(notifications, ReminderChannel, PreviousReminderChannel, language.Text("Påmindelse med vibration", "Vibrating reminder"));
             CreateChannel(notifications, AdhanChannel, PreviousAdhanChannel, language.Text("Adhan med vibration", "Vibrating adhan"));
+            var selected = PrayerPreferences.PrayerStartMode(settings);
+            var mode = EffectiveMode(context, selected);
+            if (mode == AdhanMode.Sound)
+            {
+                using var uri = AdhanSoundProvider.SoundUri(context);
+                CreateChannel(notifications, SoundAdhanChannel, AdhanChannel, language.Text("Adhan-lyd", "Adhan sound"), uri);
+            }
+            if (!settings.Contains(PrayerPreferences.PlaceKey) || !notifications.AreNotificationsEnabled())
+            {
+                CancelAlarms(context, alarms, settings);
+                return;
+            }
 
             var place = PrayerPreferences.SelectedPlace(context, settings);
             var hanafi = settings.GetBoolean(PrayerPreferences.HanafiKey, false);
-            var reminders = CategoryEnabled(settings, notifications, ReminderKey);
-            var adhan = CategoryEnabled(settings, notifications, AdhanKey);
+            var reminders = ReminderEnabled(settings, notifications);
+            var adhan = CanDeliverAdhan(notifications, selected, mode);
             if (!reminders && !adhan)
             {
                 CancelAlarms(context, alarms, settings);
                 return;
             }
             var angles = PrayerPreferences.Angles(settings) ?? TwilightAngles.ForPlace(place);
+            // Match the previous armed schedule for Off and Vibration when upgrading.
+            var modeKey = selected == AdhanMode.Sound ? $"Sound:{mode}" : (selected == AdhanMode.Standard).ToString();
             var scheduleKey = $"{place.Slug}|{hanafi}|{angles.PreferenceValue}|" +
-                $"{settings.GetBoolean(ReminderKey, false)}|{settings.GetBoolean(AdhanKey, false)}";
+                $"{settings.GetBoolean(ReminderKey, false)}|{modeKey}";
             var armedSchedule = settings.GetString(ArmedScheduleKey, null);
             var armedDue = settings.GetLong(ArmedDueKey, 0);
             // A resume or permission broadcast can race a delayed alarm. Consume the same armed occurrence first.
@@ -164,10 +222,15 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             {
                 foreach (var notice in ordered)
                 {
-                    if (PostNotice(context, notifications, settings, notice, place.Name, now, scheduledDue) && !notice.Reminder)
+                    if (notice.Due > now)
+                    {
+                        break;
+                    }
+                    if (!notice.Reminder && notice.Due.ToUnixTimeMilliseconds() >= scheduledDue)
                     {
                         refreshWidget = true;
                     }
+                    PostNotice(context, notifications, settings, notice, place.Name, now, scheduledDue, selected, mode);
                 }
             }
 
@@ -241,7 +304,7 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         }
     }
 
-    private static void CreateChannel(NotificationManager manager, string id, string previousId, string name)
+    private static void CreateChannel(NotificationManager manager, string id, string previousId, string name, Uri? sound = null)
     {
         using var existing = manager.GetNotificationChannel(id);
         if (existing is not null)
@@ -253,17 +316,50 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         using var previous = manager.GetNotificationChannel(previousId);
         var importance = previous?.Importance == NotificationImportance.None ? NotificationImportance.None : NotificationImportance.Default;
         using var channel = new NotificationChannel(id, name, importance);
-        channel.SetSound(null, null);
-        channel.SetVibrationPattern([0L, 200L]);
-        channel.EnableVibration(true);
+        if (sound is null)
+        {
+            channel.SetSound(null, null);
+            channel.SetVibrationPattern([0L, 200L]);
+            channel.EnableVibration(true);
+        }
+        else
+        {
+            using var builder = new AudioAttributes.Builder();
+            builder.SetUsage(AudioUsageKind.Notification);
+            builder.SetContentType(AudioContentType.Speech);
+            using var attributes = builder.Build();
+            channel.SetSound(sound, attributes);
+        }
         channel.EnableLights(false);
         manager.CreateNotificationChannel(channel);
     }
 
-    private static bool PostNotice(Context context, NotificationManager manager, ISharedPreferences settings,
-        Notice notice, string place, DateTimeOffset now, long scheduledDue)
+    private static bool CanUseVibrationFallback(NotificationManager manager, bool allowMissingSoundChannel, bool checkDnd = true)
     {
-        var channel = notice.Reminder ? ReminderChannel : AdhanChannel;
+        using var selected = manager.GetNotificationChannel(SoundAdhanChannel);
+        using var selectedSound = selected?.Sound;
+        if (selected is null ? !allowMissingSoundChannel || ChannelBlocked(manager, SoundAdhanChannel)
+            : selected.Importance < NotificationImportance.Default || selectedSound is null)
+        {
+            return false;
+        }
+
+        using var fallback = manager.GetNotificationChannel(AdhanChannel);
+        using var fallbackSound = fallback?.Sound;
+        if (fallback is null)
+        {
+            // On startup eligibility can be checked before the scheduler creates the vibration channel.
+            return allowMissingSoundChannel && !ChannelBlocked(manager, AdhanChannel);
+        }
+
+        return fallback.Importance >= NotificationImportance.Default && fallback.ShouldVibrate() && fallbackSound is null &&
+            (!checkDnd || manager.CurrentInterruptionFilter == InterruptionFilter.All || !fallback.CanBypassDnd() ||
+             selected?.CanBypassDnd() == true);
+    }
+
+    private static void PostNotice(Context context, NotificationManager manager, ISharedPreferences settings,
+        Notice notice, string place, DateTimeOffset now, long scheduledDue, AdhanMode selected, AdhanMode mode)
+    {
         var deliveryTag = notice.Reminder ? PreviousReminderChannel : PreviousAdhanChannel;
         var sentKey = $"last-{deliveryTag}";
         var due = notice.Due.ToUnixTimeMilliseconds();
@@ -271,7 +367,20 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
         var expires = notice.Reminder ? starts : starts + AdhanGrace;
         if (!PrayerAlarmTiming.CanDeliver(notice.Due, expires, now, scheduledDue, settings.GetLong(sentKey, 0)))
         {
-            return false;
+            return;
+        }
+
+        var channel = ReminderChannel;
+        var soundAvailable = mode == AdhanMode.Sound;
+        if (!notice.Reminder)
+        {
+            var route = PrayerAlarmTiming.StartDeliveryMode(notice.Due, now, selected, soundAvailable,
+                selected == AdhanMode.Sound && CanUseVibrationFallback(manager, allowMissingSoundChannel: !soundAvailable));
+            if (route == AdhanMode.Off)
+            {
+                return;
+            }
+            channel = AdhanChannelId(route);
         }
 
         var prayer = notice.Prayer;
@@ -282,7 +391,13 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             ? language.Text($"{prayer.Name} om {remaining} {minutes}", $"{prayer.Name} in {remaining} {minutes}")
             : $"Adhan · {prayer.Name}";
         using var open = new Intent(context, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop);
-        using var tap = PendingIntent.GetActivity(context, 1, open, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
+        var fullPlayback = !notice.Reminder && soundAvailable;
+        if (fullPlayback)
+        {
+            open.SetAction(OpenAdhanAction).AddFlags(ActivityFlags.SingleTop);
+        }
+        using var tap = PendingIntent.GetActivity(context, fullPlayback ? 2 : 1, open,
+            PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
         using var builder = new Notification.Builder(context, channel);
         using var notification = builder.SetSmallIcon(Resource.Drawable.ic_prayer_notification)
             .SetContentTitle(title)
@@ -295,7 +410,6 @@ public sealed class PrayerNotificationReceiver : BroadcastReceiver
             .Build();
         manager.Notify(deliveryTag, (int)(due / 60_000), notification);
         using var edit = settings.Edit();
-        edit?.PutLong(sentKey, due)?.Apply();
-        return true;
+        edit?.PutLong(sentKey, due)?.Commit();
     }
 }

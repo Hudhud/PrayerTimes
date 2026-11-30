@@ -24,6 +24,15 @@ internal sealed class TodayViewController(PrayerAppState state, Action openMonth
     private DateTimeOffset lastObserved;
     private PrayerEvent? next;
     private NSTimer? timer;
+    private string? openedAdhanPrayer;
+    private UIButton? playAdhan;
+    private UILabel? adhanStatus;
+
+    public override void ViewDidLoad()
+    {
+        base.ViewDidLoad();
+        State.AdhanAudio.Changed += UpdateAdhanControl;
+    }
 
     public override void ViewWillAppear(bool animated)
     {
@@ -35,6 +44,7 @@ internal sealed class TodayViewController(PrayerAppState state, Action openMonth
 
     public override void ViewWillDisappear(bool animated)
     {
+        State.AdhanAudio.Stop(AdhanClip.Full);
         base.ViewWillDisappear(animated);
         NavigationController?.SetNavigationBarHidden(false, animated);
     }
@@ -47,6 +57,26 @@ internal sealed class TodayViewController(PrayerAppState state, Action openMonth
         base.ViewDidDisappear(animated);
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            State.AdhanAudio.Changed -= UpdateAdhanControl;
+        }
+        base.Dispose(disposing);
+    }
+
+    internal void ShowAdhan(string prayerName)
+    {
+        State.AdhanAudio.Stop(AdhanClip.Full);
+        openedAdhanPrayer = prayerName;
+        Refresh();
+        if (IsViewLoaded && Content.Superview is UIScrollView scroll)
+        {
+            scroll.SetContentOffset(new CGPoint(0, -scroll.AdjustedContentInset.Top), animated: false);
+        }
+    }
+
     protected override void Render()
     {
         Content.Spacing = 14;
@@ -54,6 +84,10 @@ internal sealed class TodayViewController(PrayerAppState state, Action openMonth
         dateLabel = MutedLabel("", UIFontTextStyle.Subheadline);
         place.AddArrangedSubview(dateLabel);
         Content.AddArrangedSubview(place);
+        if (openedAdhanPrayer is { } prayer)
+        {
+            AddAdhanPlayback(prayer);
+        }
         AddNextPrayer();
 
         var schedule = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 6 };
@@ -73,6 +107,46 @@ internal sealed class TodayViewController(PrayerAppState state, Action openMonth
         tiles = [];
         gridColumns = 0;
         UpdateSchedule(State.Now);
+    }
+
+    private void AddAdhanPlayback(string prayer)
+    {
+        var heading = Heading($"Adhan · {prayer}");
+        if (!State.AdhanAudio.Available)
+        {
+            Content.AddArrangedSubview(Card(heading,
+                MutedLabel(T("Adhan-optagelsen er ikke tilgængelig.", "The Adhan recording is unavailable."))));
+            return;
+        }
+        playAdhan = RowButton(T("Afspil hele adhan", "Play full Adhan"), ToggleAdhan, "speaker.wave.2");
+        adhanStatus = MutedLabel(string.Empty);
+        adhanStatus.Hidden = true;
+        Content.AddArrangedSubview(Card(heading, playAdhan, adhanStatus));
+        UpdateAdhanControl();
+    }
+
+    private void ToggleAdhan()
+    {
+        adhanStatus!.Hidden = true;
+        if (State.AdhanAudio.IsPlaying(AdhanClip.Full))
+        {
+            State.AdhanAudio.Stop();
+        }
+        else if (!State.AdhanAudio.Play(AdhanClip.Full))
+        {
+            adhanStatus.Text = T("Adhan kunne ikke afspilles.", "The Adhan could not be played.");
+            adhanStatus.Hidden = false;
+        }
+    }
+
+    private void UpdateAdhanControl()
+    {
+        if (playAdhan is { Configuration: { } configuration } button)
+        {
+            configuration.Title = State.AdhanAudio.IsPlaying(AdhanClip.Full)
+                ? T("Stop adhan", "Stop Adhan") : T("Afspil hele adhan", "Play full Adhan");
+            button.Configuration = configuration;
+        }
     }
 
     private void AddNextPrayer()

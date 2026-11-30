@@ -17,20 +17,23 @@ internal sealed class PrayerAppState
         var cities = bundle.PathForResource("prayer-cities-world", "json")
             ?? throw new FileNotFoundException("Worldwide city catalog is missing from the app.");
         Places = PrayerPlaceDirectory.Load(danishPlaces, cities);
-        Place = Places.Find(preferences.StringForKey("place")) ?? PrayerCities.Default;
+        Place = SelectedPlace ?? PrayerCities.Default;
         Schedule = new LocalPrayerSchedule(Place, SavedAngles);
         Location = new DeviceLocation(this, preferences);
     }
 
     public event Action? Changed;
     public DeviceLocation Location { get; }
+    public AdhanPlayback AdhanAudio { get; } = new();
     public PrayerPlaceDirectory Places { get; }
+    public PrayerCity? SelectedPlace => Places.Find(preferences.StringForKey("place"));
     public PrayerCity Place { get; private set; }
     public LocalPrayerSchedule Schedule { get; private set; }
     public bool English => preferences.StringForKey("language") == "en";
     public bool Hanafi => preferences.BoolForKey("hanafi");
     public bool EarlyReminder => preferences.BoolForKey("reminder-early");
-    public bool PrayerReminder => preferences.BoolForKey("reminder-start");
+    public AdhanMode PrayerAdhan => AdhanPreference.Resolve(preferences.StringForKey("adhan-mode"),
+        preferences.BoolForKey("reminder-start"));
     public DateTimeOffset Now => LocalTime.FromUtc(TimeProvider.System.GetUtcNow(), Place.TimeZoneId);
     public DateOnly Today => DateOnly.FromDateTime(Now.Date);
     public CultureInfo Culture => CultureInfo.GetCultureInfo(English ? "en-GB" : "da-DK");
@@ -48,9 +51,14 @@ internal sealed class PrayerAppState
 
     internal void SavePlace(PrayerCity place)
     {
+        var wasSelected = SelectedPlace is not null;
         preferences.SetString(place.Slug, "place");
         if (place.Slug == Place.Slug)
         {
+            if (!wasSelected)
+            {
+                Changed?.Invoke();
+            }
             return;
         }
         Place = place;
@@ -82,9 +90,19 @@ internal sealed class PrayerAppState
         UpdateSchedule();
     }
 
-    public void SetReminder(bool early, bool enabled)
+    public void SetEarlyReminder(bool enabled)
     {
-        preferences.SetBool(enabled, early ? "reminder-early" : "reminder-start");
+        preferences.SetBool(enabled, "reminder-early");
+        Changed?.Invoke();
+    }
+
+    public void SetAdhanMode(AdhanMode mode)
+    {
+        preferences.SetString(mode.ToString(), "adhan-mode");
+        if (mode != AdhanMode.Sound)
+        {
+            AdhanAudio.Stop();
+        }
         Changed?.Invoke();
     }
 

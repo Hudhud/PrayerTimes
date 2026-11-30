@@ -1,4 +1,5 @@
 using Application.Calendars;
+using Calculation;
 using Foundation;
 using UIKit;
 using UserNotifications;
@@ -13,12 +14,21 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
     private UIButton allowNotifications = null!;
     private UIButton openNotificationSettings = null!;
     private UIButton retryReminders = null!;
+    private UIButton previewSound = null!;
+    private UILabel previewStatus = null!;
 
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
         reminders.StatusChanged += RefreshReminderStatus;
+        State.AdhanAudio.Changed += UpdatePreviewControl;
         State.Location.Changed += UpdateLocationMode;
+    }
+
+    public override void ViewWillDisappear(bool animated)
+    {
+        State.AdhanAudio.Stop(AdhanClip.Preview);
+        base.ViewWillDisappear(animated);
     }
 
     protected override void Dispose(bool disposing)
@@ -26,6 +36,7 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         if (disposing)
         {
             reminders.StatusChanged -= RefreshReminderStatus;
+            State.AdhanAudio.Changed -= UpdatePreviewControl;
             State.Location.Changed -= UpdateLocationMode;
         }
         base.Dispose(disposing);
@@ -57,14 +68,29 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         reminderStatus = Label(string.Empty, UIFontTextStyle.Subheadline);
         reminderDetail = MutedLabel(string.Empty);
         allowNotifications = RowButton(T("Tillad notifikationer", "Allow notifications"), () => _ = AllowNotificationsAsync());
-        openNotificationSettings = RowButton(T("Åbn iOS-indstillinger", "Open iOS Settings"),
-            () => OpenLink(UIApplication.OpenSettingsUrlString.ToString()), "arrow.up.right");
+        openNotificationSettings = RowButton(T("Åbn iOS-notifikationsindstillinger", "Open iOS notification settings"),
+            () => OpenLink(UIApplication.OpenNotificationSettingsUrl.ToString()), "arrow.up.right");
         retryReminders = RowButton(T("Opdatér påmindelser", "Refresh reminders"), () => _ = reminders.RefreshAsync(),
             "arrow.clockwise");
+        var adhanTitle = T("Adhan ved bønnetid", "Adhan at prayer time");
+        var adhanSelection = AdhanModeTitle(State.PrayerAdhan);
+        var adhanRow = RowButton($"{adhanTitle} · {adhanSelection}", ShowAdhanModes);
+        adhanRow.AccessibilityLabel = adhanTitle;
+        adhanRow.AccessibilityValue = adhanSelection;
+        previewSound = RowButton(T("Lyt til lyden", "Preview sound"), TogglePreview, "speaker.wave.2");
+        previewStatus = MutedLabel(string.Empty);
+        var soundUnavailable = State.PrayerAdhan == AdhanMode.Sound && !State.AdhanAudio.Available;
+        previewStatus.Hidden = !soundUnavailable;
+        if (soundUnavailable)
+        {
+            previewStatus.Text = T("Adhan-optagelsen er ikke tilgængelig. iOS bruger systemlyden.",
+                "The Adhan recording is unavailable. iOS will use the system sound.");
+        }
         AddSection(T("Notifikationer", "Notifications"),
-            ActionRows(ReminderRow(T("Påmindelse 30 min. før bøn", "Reminder 30 minutes before prayer"), early: true),
-                ReminderRow(T("Besked ved bønnetid", "Notification at prayer time"), early: false)),
-            reminderStatus, reminderDetail, allowNotifications, openNotificationSettings, retryReminders);
+            ActionRows(EarlyReminderRow(T("Påmindelse 30 min. før bøn", "Reminder 30 minutes before prayer")), adhanRow),
+            previewSound, previewStatus, reminderStatus, reminderDetail, allowNotifications, openNotificationSettings,
+            retryReminders);
+        UpdatePreviewControl();
         UpdateReminderStatus();
 
         AddSection(T("Om appen", "About"),
@@ -117,11 +143,11 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         };
     }
 
-    private UIStackView ReminderRow(string title, bool early)
+    private UIStackView EarlyReminderRow(string title)
     {
         var toggle = new UISwitch
         {
-            On = early ? State.EarlyReminder : State.PrayerReminder,
+            On = State.EarlyReminder,
             OnTintColor = PrayerTheme.SwitchOn,
             AccessibilityLabel = title
         };
@@ -140,7 +166,7 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
                     toggle.Enabled = true;
                 }
             }
-            State.SetReminder(early, enabled);
+            State.SetEarlyReminder(enabled);
         };
         var caption = Label(title);
         caption.IsAccessibilityElement = false;
@@ -154,6 +180,58 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         toggle.SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
         toggle.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
         return row;
+    }
+
+    private string AdhanModeTitle(AdhanMode mode) => mode switch
+    {
+        AdhanMode.Standard => T("Systemlyd", "System sound"),
+        AdhanMode.Sound => T("Adhan-lyd", "Adhan sound"),
+        _ => T("Fra", "Off")
+    };
+
+    private void ShowAdhanModes()
+    {
+        var picker = UIAlertController.Create(T("Adhan ved bønnetid", "Adhan at prayer time"),
+            State.AdhanAudio.Available ? null : T("Adhan-optagelsen er ikke tilgængelig i denne version.",
+                "The Adhan recording is unavailable in this version."), UIAlertControllerStyle.Alert);
+        foreach (var mode in new[] { AdhanMode.Off, AdhanMode.Standard, AdhanMode.Sound })
+        {
+            var option = UIAlertAction.Create(AdhanModeTitle(mode), UIAlertActionStyle.Default, async _ =>
+            {
+                State.SetAdhanMode(mode);
+                if (mode != AdhanMode.Off)
+                {
+                    await AllowNotificationsAsync();
+                }
+            });
+            option.Enabled = mode != AdhanMode.Sound || State.AdhanAudio.Available;
+            picker.AddAction(option);
+        }
+        picker.AddAction(UIAlertAction.Create(T("Annuller", "Cancel"), UIAlertActionStyle.Cancel, null));
+        PresentViewController(picker, animated: true, null);
+    }
+
+    private void TogglePreview()
+    {
+        previewStatus.Hidden = true;
+        if (State.AdhanAudio.IsPlaying(AdhanClip.Preview))
+        {
+            State.AdhanAudio.Stop();
+        }
+        else if (!State.AdhanAudio.Play(AdhanClip.Preview))
+        {
+            previewStatus.Text = T("Lyden kunne ikke afspilles.", "The sound could not be played.");
+            previewStatus.Hidden = false;
+        }
+    }
+
+    private void UpdatePreviewControl()
+    {
+        previewSound.Hidden = State.PrayerAdhan != AdhanMode.Sound || !State.AdhanAudio.Available;
+        var configuration = previewSound.Configuration!;
+        configuration.Title = State.AdhanAudio.IsPlaying(AdhanClip.Preview)
+            ? T("Stop lydprøven", "Stop preview") : T("Lyt til lyden", "Preview sound");
+        previewSound.Configuration = configuration;
     }
 
     private async Task AllowNotificationsAsync()
@@ -179,10 +257,12 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
 
     private void UpdateReminderStatus()
     {
-        var enabled = State.EarlyReminder || State.PrayerReminder;
+        var enabled = State.EarlyReminder || State.PrayerAdhan != AdhanMode.Off;
         var status = reminders.Status;
         allowNotifications.Hidden = !enabled || status.Authorization != UNAuthorizationStatus.NotDetermined;
-        openNotificationSettings.Hidden = !enabled || status.Authorization != UNAuthorizationStatus.Denied;
+        var settingsNeeded = status.Authorization is UNAuthorizationStatus.Denied or UNAuthorizationStatus.Provisional ||
+            status.Authorization == UNAuthorizationStatus.Authorized && status.Sound == UNNotificationSetting.Disabled;
+        openNotificationSettings.Hidden = !enabled || !settingsNeeded;
         retryReminders.Hidden = !enabled || !status.Incomplete && status.Authorization is not null;
 
         reminderDetail.Hidden = true;
@@ -217,11 +297,15 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         if (status.LastScheduled is { } due)
         {
             var local = LocalTime.FromUtc(due, State.Place.TimeZoneId).ToString("g", State.Culture);
-            details.Add(T($"Sidste påmindelse {local}.", $"Last reminder {local}."));
+            details.Add(T($"Planlagt frem til {local}.", $"Scheduled through {local}."));
         }
         if (authorization == UNAuthorizationStatus.Provisional)
         {
             details.Add(T("iOS leverer beskeder stille.", "iOS delivers notifications quietly."));
+        }
+        if (status.Sound == UNNotificationSetting.Disabled)
+        {
+            details.Add(T("Lyde til appens notifikationer er slået fra i iOS.", "Notification sounds are off for this app in iOS."));
         }
         details.Add(T("Åbn appen jævnligt for at opdatere påmindelserne.", "Open the app regularly to refresh reminders."));
         reminderDetail.Text = string.Join("\n", details);

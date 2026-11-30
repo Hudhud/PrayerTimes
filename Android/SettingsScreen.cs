@@ -153,8 +153,10 @@ public sealed partial class MainActivity
         AddPlaceSearch();
     }
 
-    private void AddPlaceSearch()
+    private void AddPlaceSearch(Action<PrayerCity>? selectCity = null)
     {
+        var forTimetable = selectCity is null;
+        selectCity ??= city => ChoosePlace(city);
         AddSectionTitle(T("Søg efter by eller dansk postnummer", "Search by city or Danish postcode"), top: 8);
         var input = placeSearch = new EditText(this)
         {
@@ -172,7 +174,10 @@ public sealed partial class MainActivity
         content.AddView(input, MatchWidth(bottom: 14));
         var results = new LinearLayout(this) { Orientation = Orientation.Vertical };
         content.AddView(results, MatchWidth());
-        AddLocationPanel(top: 12);
+        if (forTimetable)
+        {
+            AddLocationPanel(top: 12);
+        }
 
         IReadOnlyList<PrayerPlace> matches = [];
         var recent = RecentPlaceIds().Select(id => places.Find(id)).OfType<PrayerCity>().ToArray();
@@ -188,7 +193,7 @@ public sealed partial class MainActivity
                     16, Text, bold: true, heading: true), MatchWidth(bottom: 4));
                 foreach (var suggestion in suggestions)
                 {
-                    AddPlaceResult(results, suggestion);
+                    AddPlaceResult(results, suggestion, selectCity);
                 }
                 return;
             }
@@ -210,13 +215,13 @@ public sealed partial class MainActivity
             {
                 var city = places.Find(match.Id) ?? match.ToPrayerCity();
                 var area = match.Area == match.Name ? null : match.Area;
-                AddPlaceResult(results, city, area);
+                AddPlaceResult(results, city, selectCity, area);
             }
         }
 
         input.TextChanged += (_, _) =>
         {
-            if (!string.IsNullOrWhiteSpace(input.Text))
+            if (forTimetable && !string.IsNullOrWhiteSpace(input.Text))
             {
                 CancelLocationLookup();
             }
@@ -226,16 +231,16 @@ public sealed partial class MainActivity
         {
             if (args.ActionId == ImeAction.Search && matches.Count == 1)
             {
-                ChoosePlace(places.Find(matches[0].Id) ?? matches[0].ToPrayerCity());
+                selectCity(places.Find(matches[0].Id) ?? matches[0].ToPrayerCity());
                 args.Handled = true;
             }
         };
         Search();
     }
 
-    private void AddPlaceResult(LinearLayout list, PrayerCity city, string? area = null)
+    private void AddPlaceResult(LinearLayout list, PrayerCity city, Action<PrayerCity> selectCity, string? area = null)
     {
-        var action = ActionButton(area is null ? city.Name : $"{city.Name}\n{area}", () => ChoosePlace(city));
+        var action = ActionButton(area is null ? city.Name : $"{city.Name}\n{area}", () => selectCity(city));
         action.Gravity = GravityFlags.CenterVertical | GravityFlags.Left;
         action.SetPadding(Dp(13), Dp(8), Dp(13), Dp(8));
         list.AddView(action, MatchWidth(top: 6));

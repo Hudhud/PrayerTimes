@@ -32,9 +32,9 @@ internal sealed class SalahTabs : UITabBarController
             navigation.PopToRootViewController(animated: false);
             SelectedViewController = navigation;
         });
-        screens = [today, calendar, new SettingsViewController(state, reminders)];
+        screens = [today, calendar, new QiblahViewController(state), new SettingsViewController(state, reminders)];
         tabs = screens.Select(screen => new UINavigationController(screen)).ToArray();
-        var icons = new[] { "sun.max", "calendar", "gearshape" };
+        var icons = new[] { "sun.max", "calendar", "location.north.circle", "gearshape" };
         for (var index = 0; index < tabs.Length; index++)
         {
             var bar = tabs[index].NavigationBar;
@@ -51,9 +51,13 @@ internal sealed class SalahTabs : UITabBarController
         {
             SelectedIndex = 1;
         }
-        else if (arguments.Contains("--salah-tab=settings"))
+        else if (arguments.Contains("--salah-tab=qiblah"))
         {
             SelectedIndex = 2;
+        }
+        else if (arguments.Contains("--salah-tab=settings"))
+        {
+            SelectedIndex = 3;
         }
 #endif
         View!.BackgroundColor = PrayerTheme.Background;
@@ -63,13 +67,23 @@ internal sealed class SalahTabs : UITabBarController
 
     public override UIStatusBarStyle PreferredStatusBarStyle() => UIStatusBarStyle.LightContent;
 
+    internal void ShowAdhan(string prayerName)
+    {
+        var presented = PresentedViewController ?? (SelectedViewController as UINavigationController)?.TopViewController?.PresentedViewController;
+        presented?.DismissViewController(animated: false, null);
+        var today = (TodayViewController)screens[0];
+        today.ShowAdhan(prayerName);
+        tabs[0].PopToRootViewController(animated: false);
+        SelectedViewController = tabs[0];
+    }
+
     private void Refresh()
     {
-        var titles = new[] { state.Text("I dag", "Today"), state.Text("Kalender", "Calendar"), state.Text("Indstillinger", "Settings") };
+        var titles = new[] { state.Text("I dag", "Today"), state.Text("Kalender", "Calendar"), "Qiblah", state.Text("Indstillinger", "Settings") };
         for (var index = 0; index < screens.Length; index++)
         {
             screens[index].Title = titles[index];
-            tabs[index].TabBarItem.Title = index == 2 ? state.Text("Valg", "Settings") : titles[index];
+            tabs[index].TabBarItem.Title = index == 3 ? state.Text("Valg", "Settings") : titles[index];
             tabs[index].TabBarItem.AccessibilityLabel = titles[index];
             screens[index].Refresh();
         }

@@ -25,6 +25,7 @@ public sealed partial class MainActivity
     {
         if (!HasSelectedPlace)
         {
+            AddFullAdhanPlayback();
             RenderLocationRequired();
             return;
         }
@@ -32,6 +33,7 @@ public sealed partial class MainActivity
         var now = clock.NowIn(place.TimeZoneId);
         var date = DateOnly.FromDateTime(now.Date);
         AddHeading(place.Name, Capitalize(date.ToString(T("dddd d. MMMM yyyy", "dddd d MMMM yyyy"), UiCulture)));
+        AddFullAdhanPlayback();
         if (preferences.GetBoolean(PrayerPreferences.FoundByLocationKey, false))
         {
             content.AddView(Label(T("Valgt via placering", "Selected using your location"), 12, Accent), MatchWidth(bottom: 8));
@@ -79,6 +81,14 @@ public sealed partial class MainActivity
         });
         content.AddView(ActionButton(T("Se månedskalenderen", "View monthly timetable"), OpenTodayInCalendar), MatchWidth(top: 12));
         content.AddView(Label($"{(place.CountryCode == "DK" ? T("Dansk lokal tid", "Local time in Denmark") : place.TimeZoneId)}   ·   Asr {AsrMethod}", 13, Muted), MatchWidth(top: 10));
+    }
+
+    private void AddFullAdhanPlayback()
+    {
+        if (adhanPlaybackOffered && AdhanSoundProvider.RecordingsAvailable(this))
+        {
+            content.AddView(AdhanPlaybackButton(full: true), MatchWidth(bottom: 9));
+        }
     }
 
     private void RefreshTodayTimes(DateTimeOffset now)

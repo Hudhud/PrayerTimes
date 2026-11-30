@@ -1,5 +1,6 @@
 using Android.Content;
 using Application.Calendars;
+using Calculation;
 
 namespace SalahTimes.AndroidApp;
 
@@ -13,11 +14,22 @@ internal static class PrayerPreferences
     public const string HanafiKey = "hanafi";
     public const string ManualLocationKey = "manual-location";
     public const string FoundByLocationKey = "found-by-location";
+    private const string AdhanModeKey = "adhan-mode";
+    private const string LegacyAdhanKey = "silent-adhan";
 
     private static PrayerPlaceDirectory? directory;
 
     public static ISharedPreferences Open(Context context) =>
         context.GetSharedPreferences("salah-times", FileCreationMode.Private)!;
+
+    internal static AdhanMode PrayerStartMode(ISharedPreferences preferences) =>
+        AdhanPreference.Resolve(preferences.GetString(AdhanModeKey, null), preferences.GetBoolean(LegacyAdhanKey, false));
+
+    internal static void SavePrayerStartMode(ISharedPreferences preferences, AdhanMode mode)
+    {
+        using var edit = preferences.Edit();
+        edit?.PutString(AdhanModeKey, mode.ToString())?.Apply();
+    }
 
     public static PrayerPlaceDirectory Places(Context context)
     {

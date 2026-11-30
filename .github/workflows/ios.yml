@@ -8,6 +8,7 @@ on:
       - 'Application/**'
       - 'Calculation/**'
       - 'Domain/**'
+      - 'Mobile/**'
       - 'Web/wwwroot/data/**'
       - '.github/workflows/ios.yml'
       - 'global.json'
@@ -38,7 +39,7 @@ jobs:
         run: >-
           dotnet build iOS/SalahTimes.iOS.csproj -c Release
           -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false
-          -p:SimulatorTabScreenshots=true
+          -p:SimulatorTabScreenshots=true -p:IncludeAdhanTestAudio=true -p:RestoreLockedMode=true
           -o "$RUNNER_TEMP/salahtimes-build"
       - name: Verify and archive simulator app
         run: |
@@ -46,6 +47,8 @@ jobs:
           test -f "$app/prayer-places.json"
           test -f "$app/prayer-cities-world.json"
           test -f "$app/PrivacyInfo.xcprivacy"
+          test -s "$app/adhan-alert.wav"
+          test -s "$app/adhan-full.m4a"
           widget="$app/PlugIns/SalahWidget.appex"
           test -x "$widget/SalahWidget"
           test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$widget/Info.plist")" = com.apple.widgetkit-extension
@@ -106,7 +109,7 @@ jobs:
           done
           "$RUNNER_TEMP/check-widget" "$snapshot"
           if grep -F 'Prayer widget update failed:' "$stderr" "$stdout"; then exit 1; fi
-          for screen in calendar settings; do
+          for screen in calendar qiblah settings; do
             xcrun simctl terminate "$device" dk.salahtimes.ios
             launched=$(xcrun simctl launch --stdout="$RUNNER_TEMP/Salah-Times-iOS-$screen-stdout.log" \
               --stderr="$RUNNER_TEMP/Salah-Times-iOS-$screen-stderr.log" \
