@@ -35,11 +35,13 @@ jobs:
         run: |
           swiftc iOS/Widget/Timeline.swift iOS/Widget/Tests/main.swift -o "$RUNNER_TEMP/check-widget"
           "$RUNNER_TEMP/check-widget"
+      - name: Verify locked shared dependencies
+        run: dotnet restore Calculation/Calculation.csproj --locked-mode
       - name: Build iPhone simulator app
         run: >-
           dotnet build iOS/SalahTimes.iOS.csproj -c Release
           -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false
-          -p:SimulatorTabScreenshots=true -p:IncludeAdhanTestAudio=true -p:RestoreLockedMode=true
+          -p:SimulatorTabScreenshots=true -p:IncludeAdhanTestAudio=true
           -o "$RUNNER_TEMP/salahtimes-build"
       - name: Verify and archive simulator app
         run: |
