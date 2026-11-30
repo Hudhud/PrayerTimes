@@ -54,10 +54,6 @@ private struct PrayerFace: View {
         "\(entry.english ? "Now" : "Nu") · \(entry.moment?.current?.name ?? "—")"
     }
 
-    private func countdownLabel(for prayer: NextPrayer) -> String {
-        "\(prayer.name) \(entry.english ? "in" : "om")"
-    }
-
     private var showsCurrentBadge: Bool {
         guard let current = entry.moment?.current else { return false }
         return family == .systemSmall || !current.isInDailyList
@@ -65,12 +61,17 @@ private struct PrayerFace: View {
 
     private func countdown(_ interval: ClosedRange<Date>) -> some View {
         let timer = Text(timerInterval: interval, pauseTime: interval.upperBound, countsDown: true)
-        return timer
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
-            .accessibilityLabel(entry.english ? "Time remaining" : "Tid tilbage")
-            .accessibilityValue(timer)
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(entry.english ? "In" : "Om")
+                .font(.caption.weight(.semibold))
+                .layoutPriority(1)
+            timer.monospacedDigit()
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.english ? "Time remaining" : "Tid tilbage")
+        .accessibilityValue(timer)
     }
 
     private var lockScreen: some View {
@@ -80,7 +81,7 @@ private struct PrayerFace: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 if let next = entry.nextCountdown {
-                    let label = countdownLabel(for: next.prayer)
+                    let label = next.prayer.name
                     Text(verbatim: entry.nextDayLabel.map { "\($0) · \(label)" } ?? label)
                         .font(.caption.weight(.semibold))
                     countdown(next.interval)
@@ -121,7 +122,7 @@ private struct PrayerFace: View {
                 } else if !showsCurrentBadge {
                     Text(entry.english ? "Next prayer" : "Næste bøn").font(.caption).foregroundStyle(secondary)
                 }
-                Text(verbatim: countdownLabel(for: next.prayer))
+                Text(verbatim: next.prayer.name)
                     .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 countdown(next.interval)
                     .font(.system(size: showsCurrentBadge ? 28 : 33, weight: .semibold, design: .rounded))

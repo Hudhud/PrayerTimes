@@ -6,7 +6,7 @@ Appen bruger de samme bønneberegninger og de samme stedlister som salahtimes.dk
 
 Med automatisk placering kan du slå **Opdatér sted i baggrunden** til under **Indstillinger → Sted**. Giv præcis placering og vælg **Tillad altid** i Androids appindstillinger, hvis Android kræver det. En ny præcis placering opdaterer widgetten og notifikationernes tider. Android bestemmer, hvor ofte baggrundsplacering leveres.
 
-Vælg **Indstillinger → Tilføj 4 × 2-widget**, eller find **Salah Times 4 × 2** i Androids widgetmenu på startskærmen. Widgetten viser dagens tider, solopgang og næste bøn med lokalt starttidspunkt. Datoen og klokkeslættet viser, hvornår de viste oplysninger gælder. Tryk på widgetten for at åbne appen og se nedtællingen.
+Vælg **Indstillinger → Tilføj 4 × 2-widget**, eller find **Salah Times 4 × 2** i Androids widgetmenu på startskærmen. Widgetten viser dagens tider, solopgang og en live nedtælling til næste bøn. Datoen og klokkeslættet viser, hvornår tidsplanen sidst blev opdateret. Hvis Android forsinker skiftet til næste bøn, kan nedtællingen vise et negativt tal, indtil widgetten opdateres. Tryk på widgetten for at åbne appen og opdatere tiderne.
 
 Under **Indstillinger → Notifikationer** kan du slå en påmindelse 30 minutter før hver bøn og en adhan-besked ved bønnetid til hver for sig. Begge vibrerer uden lyd. Hvis Android beder om det, kan du give adgang til notifikationer og præcise alarmer. Uden adgang til præcise alarmer kan Android forsinke leveringen.
 
