@@ -7,7 +7,6 @@ public readonly record struct QiblahDirection(QiblahBearingStatus Status, double
 
 public static class QiblahBearing
 {
-    public const double CatalogUncertaintyMeters = 10_000;
 
     // Kaaba building point, DAI gazetteer record 1008211, rounded to five decimal places.
     private const double KaabaLatitude = 21.42250;

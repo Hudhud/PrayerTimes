@@ -44,7 +44,7 @@ public sealed partial class MainActivity
 
     private void TryAutomaticLocation()
     {
-        if (screen is Screen.Qiblah or Screen.QiblahPlaces)
+        if (screen == Screen.Qiblah)
         {
             return;
         }

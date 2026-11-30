@@ -10,7 +10,6 @@ namespace SalahTimes.AndroidApp;
 public sealed partial class MainActivity
 {
     private const int QiblahLocationPermissionRequest = 24;
-    private const string QiblahUseDeviceKey = "qiblah-use-device";
     private const double CoarseLocationErrorMeters = 1_000;
 
     private bool qiblahPermissionPending;
@@ -35,12 +34,8 @@ public sealed partial class MainActivity
 
     private void RequestQiblahLocation()
     {
-        using (var selection = preferences.Edit())
-        {
-            selection?.PutBoolean(QiblahUseDeviceKey, true)?.Apply();
-        }
         qiblahLocationStatus = null;
-        if (HasLocationPermission && (PreciseLocationAllowed || qiblahFix is null))
+        if (PreciseLocationAllowed)
         {
             StopQiblahLocationUpdates();
             StartQiblahTracking();
@@ -75,8 +70,8 @@ public sealed partial class MainActivity
         qiblahPermissionPending = false;
         if (!HasLocationPermission)
         {
-            qiblahLocationStatus = T("Placering blev ikke tilladt. Du kan vælge en by.",
-                "Location access was denied. You can choose a city.");
+            qiblahLocationStatus = T("Placering blev ikke tilladt. Giv adgang for at vise Qiblah.",
+                "Location access was denied. Allow location to find the Qiblah.");
         }
         StartQiblahTracking();
     }
@@ -87,7 +82,7 @@ public sealed partial class MainActivity
         {
             return;
         }
-        if (preferences.GetBoolean(QiblahUseDeviceKey, false) && HasLocationPermission && qiblahPositionListener is null)
+        if (HasLocationPermission && qiblahPositionListener is null)
         {
             FindQiblahLocation();
         }
@@ -135,8 +130,8 @@ public sealed partial class MainActivity
             var providers = EnabledLocationProviders(manager);
             if (providers.Count == 0)
             {
-                qiblahLocationStatus = T("Slå placering til på telefonen, eller vælg en by.",
-                    "Turn on location on your phone or choose a city.");
+                qiblahLocationStatus = T("Slå placering til på telefonen, og prøv igen.",
+                    "Turn on location on your phone and try again.");
                 return;
             }
 
@@ -162,8 +157,8 @@ public sealed partial class MainActivity
     }
 
     private void ShowQiblahLocationUnavailable() =>
-        qiblahLocationStatus = T("Placering er ikke tilgængelig. Du kan vælge en by.",
-            "Location is unavailable. You can choose a city.");
+        qiblahLocationStatus = T("Placering er ikke tilgængelig. Prøv igen udendørs.",
+            "Location is unavailable. Try again outdoors.");
 
     private void ReceiveQiblahFix(PositionListener listener, Location location)
     {

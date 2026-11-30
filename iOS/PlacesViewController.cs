@@ -4,8 +4,7 @@ using UIKit;
 
 namespace SalahTimes.iOS;
 
-internal sealed class PlacesViewController(PrayerAppState state, Action<PrayerCity>? selectQiblahCity = null,
-    PrayerCity? qiblahCity = null) : PrayerViewController(state)
+internal sealed class PlacesViewController(PrayerAppState state) : PrayerViewController(state)
 {
     private UITextField search = null!;
     private UIStackView results = null!;
@@ -14,25 +13,19 @@ internal sealed class PlacesViewController(PrayerAppState state, Action<PrayerCi
     public override void ViewWillAppear(bool animated)
     {
         base.ViewWillAppear(animated);
-        if (selectQiblahCity is null)
-        {
-            State.Location.Changed += UpdateLocationPanel;
-            UpdateLocationPanel();
-        }
+        State.Location.Changed += UpdateLocationPanel;
+        UpdateLocationPanel();
     }
 
     public override void ViewWillDisappear(bool animated)
     {
-        if (selectQiblahCity is null)
-        {
-            State.Location.Changed -= UpdateLocationPanel;
-        }
+        State.Location.Changed -= UpdateLocationPanel;
         base.ViewWillDisappear(animated);
     }
 
     protected override void Render()
     {
-        Title = selectQiblahCity is null ? T("Skift sted", "Change location") : T("Vælg Qiblah-by", "Choose Qiblah city");
+        Title = T("Skift sted", "Change location");
         var hint = T("By eller dansk postnummer", "City or Danish postcode");
         search = new UITextField { Placeholder = hint, AccessibilityLabel = hint, BorderStyle = UITextBorderStyle.RoundedRect,
             ClearButtonMode = UITextFieldViewMode.WhileEditing, ReturnKeyType = UIReturnKeyType.Search,
@@ -42,11 +35,8 @@ internal sealed class PlacesViewController(PrayerAppState state, Action<PrayerCi
         search.EditingChanged += (_, _) => UpdateResults();
         search.ShouldReturn = input => input.ResignFirstResponder();
         results = new UIStackView { Axis = UILayoutConstraintAxis.Vertical, Spacing = 4 };
-        if (selectQiblahCity is null)
-        {
-            locationPanel = Card();
-            Content.AddArrangedSubview(locationPanel);
-        }
+        locationPanel = Card();
+        Content.AddArrangedSubview(locationPanel);
         Content.AddArrangedSubview(search);
         Content.AddArrangedSubview(results);
         UpdateResults();
@@ -91,12 +81,9 @@ internal sealed class PlacesViewController(PrayerAppState state, Action<PrayerCi
         var query = search.Text?.Trim() ?? "";
         if (query.Length == 0)
         {
-            var selected = selectQiblahCity is null ? State.Place : qiblahCity;
-            if (selected is not null)
-            {
-                AddPlace(selected, null);
-            }
-            foreach (var city in PrayerCities.All.Where(city => city.Slug != selected?.Slug))
+            var selected = State.Place;
+            AddPlace(selected, null);
+            foreach (var city in PrayerCities.All.Where(city => city.Slug != selected.Slug))
             {
                 AddPlace(city, null);
             }
@@ -128,14 +115,7 @@ internal sealed class PlacesViewController(PrayerAppState state, Action<PrayerCi
         var button = Button(text, () =>
         {
             search.ResignFirstResponder();
-            if (selectQiblahCity is null)
-            {
-                State.SelectPlace(city);
-            }
-            else
-            {
-                selectQiblahCity(city);
-            }
+            State.SelectPlace(city);
             NavigationController?.PopViewController(animated: true);
         });
         button.HorizontalAlignment = UIControlContentHorizontalAlignment.Leading;
