@@ -34,6 +34,11 @@
         "resolved": "2.1.19",
         "contentHash": "PLb0ZrLMLFdnYbnZDPzaiBD9arL1Mx2x3q5492/8pBV7EVbGA6syFCmeMKadgT07lrQ+UdrPaiSw2sMYejQ0AQ=="
       },
+      "GeographicLib.NET": {
+        "type": "Transitive",
+        "resolved": "2.3.2",
+        "contentHash": "b8slF2a3kkTiuU8Ca4C5cDm3/sZRPwcy6GYaDSsdwlqzb1UYm3lL56w/0m5q0kYAgjhC+EE7kBzD72bsJ4uYlw=="
+      },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
         "resolved": "18.12.0",
@@ -289,7 +294,8 @@
         "type": "Project",
         "dependencies": {
           "Application": "[1.0.0, )",
-          "CosineKitty.AstronomyEngine": "[2.1.19, )"
+          "CosineKitty.AstronomyEngine": "[2.1.19, )",
+          "GeographicLib.NET": "[2.3.2, 2.3.2]"
         }
       },
       "domain": {

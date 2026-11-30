@@ -12,6 +12,7 @@ namespace SalahTimes.AndroidApp;
 public sealed class PrayerLocationReceiver : BroadcastReceiver
 {
     internal const string BackgroundLocationKey = "background-location";
+    internal const string QiblahOnlyPermissionKey = "qiblah-only-location-permission";
     internal const float AutomaticAccuracyMetres = 1_000;
     private const string LocationAction = "dk.salahtimes.android.PRAYER_LOCATION";
     private const long IntervalMilliseconds = 15 * 60 * 1000;
@@ -25,7 +26,8 @@ public sealed class PrayerLocationReceiver : BroadcastReceiver
          context.CheckSelfPermission(PermissionNames.AccessBackgroundLocation) == Permission.Granted);
 
     internal static bool UsesAutomaticLocation(ISharedPreferences settings) =>
-        !settings.GetBoolean(PrayerPreferences.ManualLocationKey, false);
+        !settings.GetBoolean(PrayerPreferences.ManualLocationKey, false) &&
+        !settings.GetBoolean(QiblahOnlyPermissionKey, false);
 
     internal static float AccuracyInMetres(Location fix) =>
         fix.HasAccuracy && float.IsFinite(fix.Accuracy) && fix.Accuracy > 0

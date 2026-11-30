@@ -4,6 +4,10 @@ The UIKit app uses the same prayer calculations and GeoNames catalogs as Android
 
 Prayer notifications are local. Depending on the enabled options, the app schedules up to 60 upcoming reminders and refreshes the queue when it opens. Missing solar events are omitted from reminders.
 
+Under **Settings → Notifications**, choose **Off**, **System sound**, or **Adhan sound** when the app includes a recording. Preview the short alert in Settings or tap an Adhan alert to open Today and play the full recording. The 30-minute reminder has its own switch.
+
+The **Qiblah** tab shows the direction to the Kaaba. Use device location for live compass guidance when heading is reliable, or search the offline city catalog for a bearing from true north. A Qiblah location choice applies only to that tab.
+
 ## Home Screen and Lock Screen widgets
 
 Open the app once, then touch and hold the iPhone Home Screen, choose **Edit → Add Widget**, and search for **Salah Times**. Both sizes show a live countdown to the next prayer in the selected city. The small widget shows the current prayer in a badge. The medium widget highlights it in the daily timetable, or shows a badge if it belongs to yesterday’s timetable. Tap the widget to open the app.
@@ -24,6 +28,8 @@ bash iOS/sign-simulator.sh /tmp/salahtimes-build/SalahTimes.iOS.app
 ```
 
 [Microsoft's workload releases](https://github.com/dotnet/macios/releases) list the compatible workload set for each Xcode version.
+
+To verify Adhan playback on a development device, use a Debug build or pass `-p:IncludeAdhanTestAudio=true` to a Release build. [Audio fixtures and recording rights](../Mobile/Audio/README.md)
 
 ## TestFlight
 

@@ -8,6 +8,7 @@ on:
       - 'Application/**'
       - 'Calculation/**'
       - 'Domain/**'
+      - 'Mobile/**'
       - 'Web/wwwroot/data/prayer-places.json'
       - 'Web/wwwroot/data/prayer-cities-world.json'
       - '.github/workflows/android.yml'
@@ -19,6 +20,7 @@ on:
       - 'Application/**'
       - 'Calculation/**'
       - 'Domain/**'
+      - 'Mobile/**'
       - 'Web/wwwroot/data/prayer-places.json'
       - 'Web/wwwroot/data/prayer-cities-world.json'
       - '.github/workflows/android.yml'
@@ -74,7 +76,7 @@ jobs:
           if [[ -n "$RELEASE_BUILD_NUMBER" ]]; then
             version_args+=("-p:ApplicationVersion=$RELEASE_BUILD_NUMBER")
           fi
-          dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFormats=aab "${version_args[@]}"
+          dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFormats=aab -p:RestoreLockedMode=true "${version_args[@]}"
       - name: Verify the unsigned bundle, manifest and place catalogs
         run: |
           bundletool="$RUNNER_TEMP/bundletool.jar"

@@ -7,7 +7,9 @@
     <key>CFBundleLocalizations</key>
     <array><string>da</string><string>en</string></array>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>Find en by i nærheden på din iPhone for at vise lokale bønnetider, når du bruger appen.</string>
+    <string>Brug din placering til at finde lokale bønnetider og vise retningen mod Kaabaen, når du bruger appen.</string>
+    <key>NSMotionUsageDescription</key>
+    <string>Mål, om din iPhone ligger fladt, mens du bruger Qiblah-kompasset.</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIDeviceFamily</key>

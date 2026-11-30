@@ -44,6 +44,10 @@ public sealed partial class MainActivity
 
     private void TryAutomaticLocation()
     {
+        if (screen is Screen.Qiblah or Screen.QiblahPlaces)
+        {
+            return;
+        }
         if (returningFromLocationSettings)
         {
             returningFromLocationSettings = false;
@@ -71,6 +75,11 @@ public sealed partial class MainActivity
 
     private void RequestDeviceLocation(bool userInitiated)
     {
+        if (userInitiated && preferences.Contains(PrayerLocationReceiver.QiblahOnlyPermissionKey))
+        {
+            using var timetableIntent = preferences.Edit();
+            timetableIntent?.Remove(PrayerLocationReceiver.QiblahOnlyPermissionKey)?.Apply();
+        }
         if (positionListener is not null || locationPermissionPending)
         {
             return;
@@ -116,6 +125,11 @@ public sealed partial class MainActivity
             PrayerWidgetProvider.Refresh(this);
             return;
         }
+        if (requestCode == QiblahLocationPermissionRequest)
+        {
+            CompleteQiblahLocationPermission();
+            return;
+        }
         if (requestCode != LocationPermissionRequest)
         {
             return;
@@ -146,19 +160,7 @@ public sealed partial class MainActivity
             return;
         }
 
-        var providers = new List<string>(3);
-        if (PreciseLocationAllowed && manager.IsProviderEnabled(LocationManager.GpsProvider))
-        {
-            providers.Add(LocationManager.GpsProvider);
-        }
-        if (manager.IsProviderEnabled(LocationManager.NetworkProvider))
-        {
-            providers.Add(LocationManager.NetworkProvider);
-        }
-        if (OperatingSystem.IsAndroidVersionAtLeast(31) && manager.IsProviderEnabled(LocationManager.FusedProvider))
-        {
-            providers.Add(LocationManager.FusedProvider);
-        }
+        var providers = EnabledLocationProviders(manager);
         if (providers.Count == 0)
         {
             ShowLocationFallback(T("Slå placering til på telefonen, eller vælg dit sted manuelt.", "Turn on location on your phone or choose your place manually."));
@@ -198,6 +200,24 @@ public sealed partial class MainActivity
             CancelLocationLookup();
             ShowLocationFallback(T("Placering er ikke tilgængelig. Vælg dit sted manuelt.", "Location is unavailable. Choose your place manually."));
         }
+    }
+
+    private List<string> EnabledLocationProviders(LocationManager manager)
+    {
+        var providers = new List<string>(3);
+        if (PreciseLocationAllowed && manager.IsProviderEnabled(LocationManager.GpsProvider))
+        {
+            providers.Add(LocationManager.GpsProvider);
+        }
+        if (manager.IsProviderEnabled(LocationManager.NetworkProvider))
+        {
+            providers.Add(LocationManager.NetworkProvider);
+        }
+        if (OperatingSystem.IsAndroidVersionAtLeast(31) && manager.IsProviderEnabled(LocationManager.FusedProvider))
+        {
+            providers.Add(LocationManager.FusedProvider);
+        }
+        return providers;
     }
 
     private void ReceivePosition(PositionListener listener, Location fix)

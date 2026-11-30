@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />
+    <PackageReference Include="GeographicLib.NET" Version="[2.3.2]" />
+    <EmbeddedResource Include="WMM2025.COF" LogicalName="Calculation.WMM2025.COF" />
     <ProjectReference Include="../Application/Application.csproj" />
   </ItemGroup>
 </Project>

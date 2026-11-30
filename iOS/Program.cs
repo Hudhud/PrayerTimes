@@ -1,5 +1,6 @@
 using Foundation;
 using UIKit;
+using UserNotifications;
 
 namespace SalahTimes.iOS;
 
@@ -11,6 +12,14 @@ internal static class Program
 [Register("AppDelegate")]
 public sealed class AppDelegate : UIApplicationDelegate
 {
+    internal PrayerNotificationDelegate NotificationDelegate { get; } = new();
+
+    public override bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions)
+    {
+        UNUserNotificationCenter.Current.Delegate = NotificationDelegate;
+        return true;
+    }
+
     public override UISceneConfiguration GetConfiguration(UIApplication application, UISceneSession connectingSceneSession,
         UISceneConnectionOptions options) =>
         new("Default Configuration", connectingSceneSession.Role) { DelegateType = typeof(SceneDelegate) };
@@ -20,6 +29,7 @@ public sealed class AppDelegate : UIApplicationDelegate
 public sealed class SceneDelegate : UIWindowSceneDelegate
 {
     private PrayerReminders? reminders;
+    private PrayerNotificationDelegate? notifications;
     private PrayerAppState? prayerState;
     private NSObject? clockObserver;
     public override UIWindow? Window { get; set; }
@@ -33,14 +43,22 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
 
         var state = new PrayerAppState();
         prayerState = state;
-        reminders = new PrayerReminders(state);
-        state.Changed += () => _ = reminders.RefreshAsync();
+        var scheduler = new PrayerReminders(state);
+        reminders = scheduler;
+        state.Changed += () => _ = scheduler.RefreshAsync();
         state.Changed += () => _ = PrayerWidgetSnapshot.RefreshAsync(state);
-        Window = new UIWindow(windowScene) { RootViewController = new SalahTabs(state, reminders) };
+        Window = new UIWindow(windowScene) { RootViewController = new SalahTabs(state, scheduler) };
         Window.MakeKeyAndVisible();
+        if (UIApplication.SharedApplication.Delegate is AppDelegate app)
+        {
+            notifications = app.NotificationDelegate;
+            notifications.AdhanOpened += OpenAdhan;
+            notifications.OpenFromSceneConnection(connectionOptions.NotificationResponse);
+        }
         clockObserver = UIApplication.Notifications.ObserveSignificantTimeChange((_, _) =>
         {
             UpdateTodayClock();
+            _ = scheduler.RefreshAsync();
             _ = PrayerWidgetSnapshot.RefreshAsync(state, reloadUnchanged: true);
         });
     }
@@ -59,16 +77,33 @@ public sealed class SceneDelegate : UIWindowSceneDelegate
         }
     }
 
-    public override void DidEnterBackground(UIScene scene) => prayerState?.Location.Pause();
+    public override void DidEnterBackground(UIScene scene)
+    {
+        prayerState?.Location.Pause();
+        prayerState?.AdhanAudio.Stop();
+    }
 
     public override void DidDisconnect(UIScene scene)
     {
-        prayerState?.Location.Pause();
+        DidEnterBackground(scene);
+        if (notifications is not null)
+        {
+            notifications.AdhanOpened -= OpenAdhan;
+            notifications = null;
+        }
         if (clockObserver is { } observer)
         {
             NSNotificationCenter.DefaultCenter.RemoveObserver(observer);
             observer.Dispose();
             clockObserver = null;
+        }
+    }
+
+    private void OpenAdhan(string prayerName)
+    {
+        if (Window?.RootViewController is SalahTabs tabs)
+        {
+            tabs.ShowAdhan(prayerName);
         }
     }
 

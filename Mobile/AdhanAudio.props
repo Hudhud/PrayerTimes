@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup Condition="'$(AdhanAlertAsset)' == '' and '$(AdhanFullAsset)' == '' and ('$(Configuration)' == 'Debug' or '$(IncludeAdhanTestAudio)' == 'true')">
+    <AdhanAlertAsset>$(MSBuildThisFileDirectory)Audio/adhan-alert-test.wav</AdhanAlertAsset>
+    <AdhanFullAsset>$(MSBuildThisFileDirectory)Audio/adhan-full-test.m4a</AdhanFullAsset>
+  </PropertyGroup>
+  <Target Name="ValidateAdhanAudio" BeforeTargets="PrepareForBuild">
+    <Error Condition="('$(AdhanAlertAsset)' != '' or '$(AdhanFullAsset)' != '') and (!Exists('$(AdhanAlertAsset)') or !Exists('$(AdhanFullAsset)'))"
+           Text="Provide both AdhanAlertAsset (WAV) and AdhanFullAsset (M4A) as existing files." />
+  </Target>
+</Project>

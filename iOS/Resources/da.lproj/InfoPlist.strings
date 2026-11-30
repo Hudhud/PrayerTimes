@@ -1,1 +1,2 @@
-"NSLocationWhenInUseUsageDescription" = "Find en by i nærheden på din iPhone for at vise lokale bønnetider, når du bruger appen.";
+"NSLocationWhenInUseUsageDescription" = "Brug din placering til at finde lokale bønnetider og vise retningen mod Kaabaen, når du bruger appen.";
+"NSMotionUsageDescription" = "Mål, om din iPhone ligger fladt, mens du bruger Qiblah-kompasset.";

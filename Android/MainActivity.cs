@@ -18,7 +18,7 @@ namespace SalahTimes.AndroidApp;
 [Activity(Exported = true, MainLauncher = true)]
 public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedPreferenceChangeListener
 {
-    private enum Screen { Today, Calendar, Settings, Places, Method }
+    private enum Screen { Today, Calendar, Settings, Places, Method, Qiblah, QiblahPlaces }
 
     private static readonly Color Background = Color.ParseColor("#101917");
     private static readonly Color Surface = Color.ParseColor("#182622");
@@ -71,6 +71,8 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
             returnScreen = (Screen)savedInstanceState.GetInt("return-screen");
             returnScrollPosition = savedInstanceState.GetInt("return-scroll");
             solarEventHelp = savedInstanceState.GetBoolean("solar-event-help");
+            qiblahWantsDevice = savedInstanceState.GetBoolean("qiblah-use-device");
+            adhanPlaybackOffered = savedInstanceState.GetBoolean("adhan-playback-offered");
             if (DateOnly.TryParseExact(savedInstanceState.GetString("month"), "yyyy-MM-dd",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var savedMonth) &&
                 savedMonth >= FirstCalendarMonth && savedMonth <= LastCalendarMonth)
@@ -90,7 +92,12 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         }
         Window?.SetSoftInputMode(SoftInput.AdjustResize);
         SetContentView(root);
-        Show(screen, scrollPosition: savedInstanceState?.GetInt("scroll-position"));
+        var openedAdhan = ReadAdhanNotification(Intent);
+        if (openedAdhan)
+        {
+            screen = Screen.Today;
+        }
+        Show(screen, scrollPosition: openedAdhan ? null : savedInstanceState?.GetInt("scroll-position"));
         if (placeSearch is { } input && savedInstanceState?.GetString("place-query") is { Length: > 0 } query)
         {
             // TextChanged rebuilds the results before the saved scroll position is applied after layout.
@@ -111,8 +118,34 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
     protected override void OnResume()
     {
         base.OnResume();
+        qiblahResumed = true;
         RefreshPrayerNotificationSettings();
-        TryAutomaticLocation();
+        if (screen == Screen.Qiblah)
+        {
+            StartQiblahTracking();
+        }
+        else
+        {
+            TryAutomaticLocation();
+        }
+    }
+
+    protected override void OnPause()
+    {
+        qiblahResumed = false;
+        StopQiblahTracking();
+        StopAdhanPlayback();
+        base.OnPause();
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (ReadAdhanNotification(intent))
+        {
+            HideKeyboard();
+            Show(Screen.Today);
+        }
     }
 
     protected override void OnStop()
@@ -130,6 +163,8 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         outState.PutInt("return-screen", (int)returnScreen);
         outState.PutInt("return-scroll", returnScrollPosition);
         outState.PutBoolean("solar-event-help", solarEventHelp);
+        outState.PutBoolean("qiblah-use-device", qiblahWantsDevice);
+        outState.PutBoolean("adhan-playback-offered", adhanPlaybackOffered);
         outState.PutInt("scroll-position", scroll.ScrollY);
         outState.PutString("place-query", placeSearch?.Text);
         outState.PutString("month", MonthOf(selectedDate).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -139,7 +174,12 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
 
     public override void OnBackPressed()
     {
-        if (screen is Screen.Places or Screen.Method)
+        if (screen == Screen.QiblahPlaces)
+        {
+            HideKeyboard();
+            Show(Screen.Qiblah, scrollPosition: returnScrollPosition);
+        }
+        else if (screen is Screen.Places or Screen.Method)
         {
             if (screen == Screen.Places)
             {
@@ -160,6 +200,18 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
 
     private void Show(Screen target, bool focusCalendarDate = false, int? scrollPosition = null)
     {
+        if (target != screen)
+        {
+            StopAdhanPlayback();
+            if (screen == Screen.Qiblah)
+            {
+                StopQiblahTracking();
+            }
+            if (target == Screen.Qiblah)
+            {
+                CancelLocationLookup();
+            }
+        }
         screen = target;
         locationPanel = null;
         placeSearch = null;
@@ -180,9 +232,11 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
             case Screen.Settings: RenderSettings(); break;
             case Screen.Places: RenderPlaces(); break;
             case Screen.Method: RenderMethod(); break;
+            case Screen.Qiblah: RenderQiblah(); break;
+            case Screen.QiblahPlaces: RenderQiblahPlaces(); break;
         }
 
-        if (screen is Screen.Today or Screen.Calendar or Screen.Settings)
+        if (screen is Screen.Today or Screen.Calendar or Screen.Qiblah or Screen.Settings)
         {
             root.AddView(BuildNavigation(), MatchWidth());
         }
@@ -219,7 +273,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         var row = new LinearLayout(this);
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetPadding(Dp(20), Dp(8), Dp(20), Dp(8));
-        if (screen is Screen.Places or Screen.Method)
+        if (screen is Screen.Places or Screen.Method or Screen.QiblahPlaces)
         {
             row.AddView(ActionButton(T("‹ Tilbage", "‹ Back"), () => OnBackPressed(), description: T("Tilbage", "Back")), new LinearLayout.LayoutParams(-2, -2));
             return row;
@@ -230,7 +284,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         row.AddView(icon, new LinearLayout.LayoutParams(Dp(32), Dp(32)) { RightMargin = Dp(9) });
         var brand = Label(screen == Screen.Calendar ? T("Kalender", "Calendar") : "Salah Times", 16, Text, bold: true);
         row.AddView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        if (screen != Screen.Settings)
+        if (screen is Screen.Today or Screen.Calendar)
         {
             row.AddView(ActionButton(T("Skift sted", "Change location"), OpenPlaces), new LinearLayout.LayoutParams(-2, -2) { LeftMargin = Dp(8) });
         }
@@ -246,6 +300,7 @@ public sealed partial class MainActivity : Activity, ISharedPreferencesOnSharedP
         row.SetPadding(Dp(12), Dp(4), Dp(12), Dp(4));
         row.AddView(NavigationTab(Screen.Today, T("I dag", "Today"), Resource.Drawable.nav_today), new LinearLayout.LayoutParams(0, -2, 1));
         row.AddView(NavigationTab(Screen.Calendar, T("Kalender", "Calendar"), Resource.Drawable.nav_calendar), new LinearLayout.LayoutParams(0, -2, 1));
+        row.AddView(NavigationTab(Screen.Qiblah, "Qiblah", Resource.Drawable.nav_qiblah), new LinearLayout.LayoutParams(0, -2, 1));
         row.AddView(NavigationTab(Screen.Settings, T("Indstillinger", "Settings"), Resource.Drawable.nav_settings), new LinearLayout.LayoutParams(0, -2, 1));
         band.AddView(row, MatchWidth());
         return band;

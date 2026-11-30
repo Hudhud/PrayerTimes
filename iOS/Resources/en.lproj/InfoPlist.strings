@@ -1,1 +1,2 @@
-"NSLocationWhenInUseUsageDescription" = "Find a nearby city on your iPhone to show local prayer times while you use the app.";
+"NSLocationWhenInUseUsageDescription" = "Use your location to find local prayer times and show the direction to the Kaaba while you use the app.";
+"NSMotionUsageDescription" = "Measure whether your iPhone is flat while you use the Qiblah compass.";
