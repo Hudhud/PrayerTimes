@@ -57,6 +57,15 @@ public sealed class IPhoneQiblahHeadingTests
         Assert.Equal(new QiblahHeadingSample(35, Timestamp, true), sample);
     }
 
+    [Fact]
+    public void UnusualFieldBlocksMagneticFallbackEvenWhenTheSensorReportsGoodAccuracy()
+    {
+        var sample = QiblahHeadingSample.From(-1, 45, 5, Timestamp, LocalField, fieldMicrotesla: 80);
+
+        Assert.False(sample.IsReliable);
+        Assert.True(sample.HasMagneticInterference);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(MagneticZone.Weak)]
