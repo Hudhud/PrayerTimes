@@ -77,7 +77,7 @@ jobs:
             version_args+=("-p:ApplicationVersion=$RELEASE_BUILD_NUMBER")
           fi
           dotnet publish Android/SalahTimes.Android.csproj -c Release -p:AndroidPackageFormats=aab -p:RestoreLockedMode=true "${version_args[@]}"
-      - name: Verify the unsigned bundle, manifest and place catalogs
+      - name: Verify the unsigned bundle, manifest and assets
         run: |
           bundletool="$RUNNER_TEMP/bundletool.jar"
           curl --fail --silent --show-error --location --retry 2 \
@@ -111,7 +111,9 @@ jobs:
                              for name in files), 'Expected an unsigned Play bundle'
               for catalog in ('prayer-places.json', 'prayer-cities-world.json'):
                   assert f'base/assets/{catalog}' in files, catalog
-          print('Verified the unsigned Release bundle for Android 26–36, reminder permissions and place catalogs.')
+              for recording in ('adhan-alert.wav', 'adhan-full.m4a'):
+                  assert bundle.read(f'base/assets/{recording}') == (Path('Mobile/Audio') / recording).read_bytes(), recording
+          print('Verified the unsigned Release bundle for Android 26–36, reminder permissions, place catalogs and Adhan audio.')
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
