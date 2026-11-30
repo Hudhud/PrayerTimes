@@ -60,13 +60,10 @@ private struct PrayerFace: View {
     }
 
     private func countdown(_ interval: ClosedRange<Date>) -> some View {
-        let timer = Text(timerInterval: interval, pauseTime: interval.upperBound, countsDown: true)
-        return timer
+        // WidgetKit updates this timer between scheduled prayer transitions.
+        Text(timerInterval: interval, countsDown: true)
             .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
-            .accessibilityLabel(entry.english ? "Time remaining" : "Tid tilbage")
-            .accessibilityValue(timer)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var lockScreen: some View {
@@ -93,7 +90,6 @@ private struct PrayerFace: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 
     private var summary: some View {
