@@ -201,8 +201,7 @@ public sealed class PrayerWidgetProvider : AppWidgetProvider
                 views.SetViewVisibility(Resource.Id.widget_current, currentLabel is null ? ViewStates.Gone : ViewStates.Visible);
                 views.SetViewVisibility(Resource.Id.widget_next, ViewStates.Visible);
                 views.SetTextViewText(Resource.Id.widget_next_label, nextLabel);
-                views.SetChronometer(Resource.Id.widget_countdown, countdownEnd ?? elapsed,
-                    language.Text("Om %s", "In %s"), countdownEnd.HasValue);
+                views.SetChronometer(Resource.Id.widget_countdown, countdownEnd ?? elapsed, null, countdownEnd.HasValue);
                 views.SetViewVisibility(Resource.Id.widget_countdown, countdownEnd.HasValue ? ViewStates.Visible : ViewStates.Gone);
                 views.SetTextViewText(Resource.Id.widget_note, string.Join(" · ", notes));
                 views.SetViewVisibility(Resource.Id.widget_note, notes.Count > 0 ? ViewStates.Visible : ViewStates.Gone);

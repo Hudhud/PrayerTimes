@@ -61,17 +61,12 @@ private struct PrayerFace: View {
 
     private func countdown(_ interval: ClosedRange<Date>) -> some View {
         let timer = Text(timerInterval: interval, pauseTime: interval.upperBound, countsDown: true)
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(entry.english ? "In" : "Om")
-                .font(.caption.weight(.semibold))
-                .layoutPriority(1)
-            timer.monospacedDigit()
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.65)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.english ? "Time remaining" : "Tid tilbage")
-        .accessibilityValue(timer)
+        return timer
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .accessibilityLabel(entry.english ? "Time remaining" : "Tid tilbage")
+            .accessibilityValue(timer)
     }
 
     private var lockScreen: some View {
