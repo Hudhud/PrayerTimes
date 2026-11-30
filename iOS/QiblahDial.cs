@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Calculation;
 using CoreGraphics;
 using UIKit;
 
@@ -8,9 +9,7 @@ internal sealed class QiblahDial : UIView
 {
     private readonly UILabel[] cardinals;
     private readonly UIImageView kaaba;
-    private double? bearing;
-    private double? turn;
-    private bool aligned;
+    private QiblahDialPosition position;
 
     public QiblahDial(string east, string west)
     {
@@ -40,35 +39,37 @@ internal sealed class QiblahDial : UIView
         AddSubview(kaaba);
     }
 
-    public void Present(double? trueBearing, double? relativeBearing, bool isAligned)
+    public void Present(QiblahDialPosition next)
     {
-        if (bearing == trueBearing && turn == relativeBearing && aligned == isAligned)
+        if (position == next)
         {
             return;
         }
-        bearing = trueBearing;
-        turn = relativeBearing;
-        aligned = isAligned;
+        position = next;
         SetNeedsLayout();
         SetNeedsDisplay();
     }
 
     private CGPoint CenterPoint => new(Bounds.GetMidX(), Bounds.GetMidY());
     private double Radius => Math.Max(0, Math.Min(Bounds.Width, Bounds.Height) / 2 - 15);
-    private double North => turn is { } relative && bearing is { } absolute ? relative - absolute : 0;
 
     public override void LayoutSubviews()
     {
         base.LayoutSubviews();
+        var north = position.NorthAngle;
         for (var index = 0; index < cardinals.Length; index++)
         {
-            var point = Point(North + index * 90, Radius * 0.67);
-            cardinals[index].Frame = Box(point, 28);
+            var label = cardinals[index];
+            label.Hidden = north is null;
+            if (north is { } angle)
+            {
+                label.Frame = Box(Point(angle + index * 90, Radius * 0.67), 28);
+            }
         }
-        kaaba.Hidden = bearing is null;
-        if (bearing is { } degrees)
+        kaaba.Hidden = position.MarkerAngle is null;
+        if (position.MarkerAngle is { } markerAngle)
         {
-            kaaba.Frame = Box(Point(turn ?? degrees, Radius * 0.82), 14);
+            kaaba.Frame = Box(Point(markerAngle, Radius * 0.82), 14);
         }
     }
 
@@ -82,23 +83,26 @@ internal sealed class QiblahDial : UIView
 
         var outline = Resolved(PrayerTheme.Outline);
         var muted = Resolved(PrayerTheme.Muted);
-        var focus = Resolved(aligned ? PrayerTheme.CurrentAccent : PrayerTheme.Text);
+        var focus = Resolved(position.IsAligned ? PrayerTheme.CurrentAccent : PrayerTheme.Text);
         var gold = Resolved(PrayerTheme.Accent);
         context.SetLineCap(CGLineCap.Round);
         context.SetLineWidth(1);
         context.SetStrokeColor(outline);
         context.StrokeEllipseInRect(Box(CenterPoint, Radius * 2));
         context.StrokeEllipseInRect(Box(CenterPoint, Radius * 1.04));
-        for (var index = 0; index < 72; index++)
+        if (position.NorthAngle is { } north)
         {
-            var major = index % 6 == 0;
-            var angle = index * 5 + North;
-            context.SetStrokeColor(major ? muted : outline);
-            context.SetLineWidth(major ? 1.5f : 1f);
-            StrokeLine(context, Point(angle, Radius * (major ? 0.88 : 0.94)), Point(angle, Radius * 0.98));
+            for (var index = 0; index < 72; index++)
+            {
+                var major = index % 6 == 0;
+                var angle = index * 5 + north;
+                context.SetStrokeColor(major ? muted : outline);
+                context.SetLineWidth(major ? 1.5f : 1f);
+                StrokeLine(context, Point(angle, Radius * (major ? 0.88 : 0.94)), Point(angle, Radius * 0.98));
+            }
         }
 
-        if (aligned)
+        if (position.IsAligned)
         {
             context.SetStrokeColor(focus);
             context.SetLineWidth(3);
@@ -109,22 +113,24 @@ internal sealed class QiblahDial : UIView
             context.StrokePath();
         }
 
-        var top = Point(0, Radius + 12);
-        var tip = Point(0, Radius + 4);
-        context.SetFillColor(focus);
-        context.MoveTo(top.X - 5, top.Y);
-        context.AddLineToPoint(top.X + 5, top.Y);
-        context.AddLineToPoint(tip.X, tip.Y);
-        context.ClosePath();
-        context.FillPath();
-
-        if (bearing is { } degrees)
+        if (position.IsLive)
         {
-            var angle = turn ?? degrees;
-            var marker = Point(angle, Radius * 0.82);
+            var top = Point(0, Radius + 12);
+            var tip = Point(0, Radius + 4);
+            context.SetFillColor(focus);
+            context.MoveTo(top.X - 5, top.Y);
+            context.AddLineToPoint(top.X + 5, top.Y);
+            context.AddLineToPoint(tip.X, tip.Y);
+            context.ClosePath();
+            context.FillPath();
+        }
+
+        if (position.MarkerAngle is { } angleToKaaba)
+        {
+            var marker = Point(angleToKaaba, Radius * 0.82);
             context.SetLineWidth(2);
             context.SetStrokeColor(gold);
-            StrokeLine(context, Point(angle, Radius * 0.08), Point(angle, Radius * 0.82 - 11));
+            StrokeLine(context, Point(angleToKaaba, Radius * 0.08), Point(angleToKaaba, Radius * 0.82 - 11));
             context.SetFillColor(gold);
             context.FillEllipseInRect(Box(marker, 24));
             context.FillEllipseInRect(Box(CenterPoint, 6));

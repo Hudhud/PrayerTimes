@@ -17,6 +17,7 @@ public sealed partial class MainActivity
     private TextView qiblahSource = null!;
     private TextView qiblahBearing = null!;
     private TextView qiblahMode = null!;
+    private TextView qiblahHint = null!;
     private TextView qiblahInstruction = null!;
     private Button qiblahUseDevice = null!;
     private PrayerCity? qiblahSelectedCity;
@@ -34,13 +35,14 @@ public sealed partial class MainActivity
         AddHeading("Qiblah");
         qiblahSource = QiblahLabel(15, bold: true, bottom: 12);
         qiblahSource.AccessibilityLiveRegion = AccessibilityLiveRegion.Polite;
+        qiblahMode = QiblahLabel(14, bottom: 8);
+        qiblahUseDevice = ActionButton("", RequestQiblahLocation, selected: true);
+        content.AddView(qiblahUseDevice, MatchWidth(bottom: 12));
+        qiblahHint = QiblahLabel(15, bottom: 12);
         qiblahCompass = new QiblahCompass(this);
         content.AddView(qiblahCompass, MatchWidth(bottom: 12));
         qiblahBearing = QiblahLabel(21, bold: true, bottom: 4);
-        qiblahMode = QiblahLabel(14, bottom: 8);
         qiblahInstruction = QiblahLabel(17, bold: true, bottom: 14);
-        qiblahUseDevice = ActionButton("", RequestQiblahLocation, selected: true);
-        content.AddView(qiblahUseDevice, MatchWidth(bottom: 8));
         content.AddView(ActionButton(T("Vælg en by", "Choose a city"), OpenQiblahPlaces), MatchWidth());
 
         UpdateQiblahView();
@@ -67,8 +69,7 @@ public sealed partial class MainActivity
         AddPlaceSearch(city =>
         {
             using var edit = preferences.Edit();
-            edit?.PutString(QiblahCityKey, city.Slug)?.Apply();
-            qiblahWantsDevice = false;
+            edit?.PutString(QiblahCityKey, city.Slug)?.PutBoolean(QiblahUseDeviceKey, false)?.Apply();
             qiblahLocationStatus = null;
             HideKeyboard();
             Show(Screen.Qiblah);
@@ -134,26 +135,30 @@ public sealed partial class MainActivity
         }
         var weakField = liveFix && direction is { Status: QiblahBearingStatus.Valid } &&
             qiblahField?.Result?.Zone == MagneticZone.Weak;
-        var turning = guidance is { Status: QiblahHeadingStatus.Live or QiblahHeadingStatus.Aligned };
-        var aligned = guidance is { Status: QiblahHeadingStatus.Aligned };
-        var northUp = !turning || qiblahReducedMotion;
-        qiblahCompass.SetPosition(bearing, northUp ? null : guidance?.TurnDegrees, aligned);
-        var mode = (northUp && bearing is not null, weakField) switch
+        var position = QiblahDialPosition.From(bearing, guidance, qiblahReducedMotion);
+        var instruction = QiblahInstruction(direction, guidance, fix, liveFix, findingLocation, weakField);
+        var aligned = position.IsAligned;
+        qiblahCompass.SetPosition(position);
+        var mode = (position.IsLive, bearing is not null, weakField) switch
         {
-            (true, true) => T("Nord opad · Svagt magnetisk signal", "North-up view · Weak magnetic signal"),
-            (true, false) => T("Nord opad", "North-up view"),
-            (false, true) => T("Svagt magnetisk signal", "Weak magnetic signal"),
+            (true, _, true) => T("Live-kompas · Svagt magnetisk signal", "Live compass · Weak magnetic signal"),
+            (true, _, false) => T("Live-kompas", "Live compass"),
+            (false, true, true) => T("Nord opad · Svagt magnetisk signal", "North-up view · Weak magnetic signal"),
+            (false, true, false) => T("Nord opad", "North-up view"),
             _ => null
         };
         SetQiblahLabel(qiblahMode, mode);
+        SetQiblahLabel(qiblahHint, position.IsLive
+            ? T("Hold telefonen fladt, og drej, til Kaaba-markøren er øverst.",
+                "Hold the phone flat and turn until the Kaaba marker is at the top.")
+            : instruction);
 
-        var instruction = QiblahInstruction(direction, guidance, fix, liveFix, findingLocation, weakField);
         var cue = guidance?.Cue == true;
         qiblahInstruction.SetTextColor(aligned ? CurrentAccent : Text);
         qiblahInstruction.AccessibilityLiveRegion = aligned &&
             (cue || qiblahInstruction.AccessibilityLiveRegion == AccessibilityLiveRegion.Polite)
             ? AccessibilityLiveRegion.Polite : AccessibilityLiveRegion.None;
-        SetQiblahLabel(qiblahInstruction, instruction);
+        SetQiblahLabel(qiblahInstruction, position.IsLive ? instruction : null);
         if (cue)
         {
             qiblahCompass.PerformHapticFeedback(OperatingSystem.IsAndroidVersionAtLeast(30)
@@ -164,7 +169,7 @@ public sealed partial class MainActivity
         SetQiblahLabel(qiblahUseDevice, liveFix ? null : needsPrecisePermission
             ? T("Tillad præcis placering", "Allow precise location")
             : LocationPermissionBlocked ? T("Åbn appindstillinger", "Open app settings")
-            : T("Brug min placering", "Use my location"));
+            : T("Start live-kompas", "Start live compass"));
         qiblahUseDevice.Enabled = !findingLocation;
     }
 
@@ -255,7 +260,7 @@ public sealed partial class MainActivity
             QiblahHeadingStatus.Tilted => T("Hold telefonen fladt", "Hold your phone flat"),
             QiblahHeadingStatus.Unreliable => T("Gå væk fra metal", "Move away from metal"),
             QiblahHeadingStatus.Live => DescribeQiblahTurn(guidance.Value.TurnDegrees, weakField),
-            QiblahHeadingStatus.Aligned => T("Retning fundet", "Aligned"),
+            QiblahHeadingStatus.Aligned => T("Telefonens top peger mod Kaabaen.", "The top of your phone points toward the Kaaba."),
             _ => T("Venter på en kompasaflæsning…", "Waiting for a compass reading…")
         };
     }

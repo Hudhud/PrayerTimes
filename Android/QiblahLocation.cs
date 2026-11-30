@@ -10,9 +10,9 @@ namespace SalahTimes.AndroidApp;
 public sealed partial class MainActivity
 {
     private const int QiblahLocationPermissionRequest = 24;
+    private const string QiblahUseDeviceKey = "qiblah-use-device";
     private const double CoarseLocationErrorMeters = 1_000;
 
-    private bool qiblahWantsDevice;
     private bool qiblahPermissionPending;
     private bool qiblahResumed;
     private Java.Lang.Runnable? qiblahTick;
@@ -35,7 +35,10 @@ public sealed partial class MainActivity
 
     private void RequestQiblahLocation()
     {
-        qiblahWantsDevice = true;
+        using (var selection = preferences.Edit())
+        {
+            selection?.PutBoolean(QiblahUseDeviceKey, true)?.Apply();
+        }
         qiblahLocationStatus = null;
         if (HasLocationPermission && (PreciseLocationAllowed || qiblahFix is null))
         {
@@ -84,7 +87,7 @@ public sealed partial class MainActivity
         {
             return;
         }
-        if (qiblahWantsDevice && HasLocationPermission && qiblahPositionListener is null)
+        if (preferences.GetBoolean(QiblahUseDeviceKey, false) && HasLocationPermission && qiblahPositionListener is null)
         {
             FindQiblahLocation();
         }
