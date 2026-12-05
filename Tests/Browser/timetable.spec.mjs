@@ -1069,3 +1069,16 @@ test('settings explains the start of each prayer in both languages', async ({ pa
         }
     }
 });
+
+test('signed-out visitors can find support and switch its language', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Kontakt og support' }).click();
+    for (const [path, heading] of [['/support', 'Kontakt og support'], ['/en/support', 'Contact and support']]) {
+        await expect(page).toHaveURL(url => url.pathname === path);
+        await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'kontakt@salahtimes.dk' })).toHaveAttribute('href', 'mailto:kontakt@salahtimes.dk');
+        if (path === '/support') {
+            await page.getByRole('link', { name: 'English', exact: true }).click();
+        }
+    }
+});

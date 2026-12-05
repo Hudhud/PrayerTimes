@@ -74,6 +74,15 @@ try {
         expected.fajr, expected.dhuhr, expected.asr, expected.maghrib, expected.isha
     ]);
     await expect(referenceDay.locator('.sunrise time')).toHaveText(expected.sunrise);
+    for (const [path, heading] of [['/support', 'Kontakt og support'], ['/en/support', 'Contact and support']]) {
+        const support = await page.goto(new URL(path, origin).href);
+        expect(support?.status()).toBe(200);
+        await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+        const contact = page.getByRole('link', { name: 'kontakt@salahtimes.dk' });
+        await expect(contact).toBeVisible();
+        await expect(contact).toHaveAttribute('href', 'mailto:kontakt@salahtimes.dk');
+    }
+    console.log('Verified the signed-out Danish and English support pages and public email link.');
     console.log('Verified current place and Danish date, prayer times against calendar and reference data, postcode navigation, calculation method, catalog compression and the mobile month calendar.');
 } finally {
     await browser.close();
