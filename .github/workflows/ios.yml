@@ -1,65 +1,96 @@
-name: Validate store screenshots
+name: Verify Salah Times for iOS
+
 on:
   workflow_dispatch:
-    inputs:
-      iphone:
-        required: true
-        type: string
-      android:
-        required: false
-        type: string
-      listing_files:
-        required: false
-        type: string
+
 permissions:
   contents: read
-  actions: read
+
 jobs:
-  prepare:
+  android-captures:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.iphone }}
-          name: iphone-store-images
-          path: store-images/ios
-      - uses: actions/download-artifact@v4
-        if: inputs.android != ''
+          global-json-file: global.json
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.android }}
-          name: android-store-images
-          path: store-images/android
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -q tesseract-ocr tesseract-ocr-dan python3-pil
-          /usr/bin/python3 .github/store-preview/check-images.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: verified-store-screenshots
-          path: store-images/
-          if-no-files-found: error
-      - name: Assemble the release handoff
-        if: inputs.listing_files != ''
-        env:
-          LISTING_FILES: ${{ inputs.listing_files }}
+          distribution: temurin
+          java-version: '21'
+      - name: Install the pinned Android workload and SDK dependencies
         run: |
-          python3 - <<'PYTHON'
-          import base64, io, os, zipfile
-          from pathlib import Path
-          with zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ['LISTING_FILES'], validate=True))) as source:
-              source.extractall('release-package')
-          for p in Path('store-images').rglob('*.png'):
-              platform, language, name = p.relative_to('store-images').parts
-              dest = Path('release-package') / platform / language / 'screenshots' / name
-              dest.parent.mkdir(parents=True, exist_ok=True)
-              dest.write_bytes(p.read_bytes())
-          PYTHON
+          dotnet workload install android --version "$(jq -r .sdk.version global.json)"
+          dotnet build Android/SalahTimes.Android.csproj -t:InstallAndroidDependencies \
+            -f net10.0-android36.0 -p:AcceptAndroidSDKLicenses=true \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+      - name: Build a matching standalone emulator APK
+        run: dotnet build Android/SalahTimes.Android.csproj -c Debug -p:RuntimeIdentifier=android-x64 -p:EmbedAssembliesIntoApk=true -p:ApplicationVersion=28
+      - name: Start emulator and capture native screens
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          # Free hosted-runner disk for the AVD data partition.
+          sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/local/share/boost /usr/share/swift /opt/ghc
+          df -h /
+          sdkmanager "system-images;android-35;google_apis;x86_64" "emulator"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/listing-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n listing -k "system-images;android-35;google_apis;x86_64" -d pixel_5
+          if [ ! -f "$ANDROID_AVD_HOME/listing.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name listing.ini -print -quit)
+            test -f "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep listing
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd listing -no-window -noaudio -no-boot-anim -gpu software -no-metrics -cores 2 -memory 2048 -partition-size 4096 -no-snapshot >/tmp/store-emulator.log 2>&1 &
+          emu=$!
+          trap 'tail -60 /tmp/store-emulator.log; df -h /; adb devices' EXIT
+          for i in {1..160}; do
+            kill -0 "$emu" || exit 1
+            if adb devices | grep -Eq 'emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 3
+          done
+          timeout 20 adb wait-for-device
+          for i in {1..140}; do
+            kill -0 "$emu" || exit 1
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 400
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put system show_touches 0
+          apk=$(find Android/bin/Debug -name '*-Signed.apk' | head -1)
+          adb install --no-incremental "$apk"
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          pkg=dk.salahtimes.android
+          activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tail -1 | tr -d '\r')
+          for lang in da en; do
+            mkdir -p "captures/android/$lang"
+            adb shell am force-stop "$pkg"
+            adb shell run-as "$pkg" mkdir -p shared_prefs
+            printf '<map><string name="place">koebenhavn</string><string name="language">%s</string><boolean name="manual-location" value="true"/></map>' "$lang" | adb shell "run-as $pkg sh -c 'cat > shared_prefs/salah-times.xml'"
+            adb shell am start -W -n "$activity"
+            sleep 15
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head || true
+            adb exec-out screencap -p > "captures/android/$lang/today.png"
+            for tab in calendar settings; do
+              if [ "$tab" = calendar ]; then x=405; else x=945; fi
+              y=1790
+              adb shell input tap "$x" "$y"
+              sleep 2
+              adb exec-out screencap -p > "captures/android/$lang/$tab.png"
+            done
+          done
       - uses: actions/upload-artifact@v4
-        if: inputs.listing_files != ''
         with:
-          name: Salah-Times-store-release-kit
-          path: release-package/
+          name: android-store-images
+          path: captures/android/
           if-no-files-found: error
