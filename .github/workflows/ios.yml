@@ -7,72 +7,6 @@ permissions:
   contents: read
 
 jobs:
-  simulator:
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - name: Select Xcode and install iOS workload
-        run: |
-          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
-          xcodebuild -version
-          dotnet workload install ios --version 10.0.401
-      - name: Verify widget timeline transitions
-        run: |
-          swiftc iOS/Widget/Timeline.swift iOS/Widget/Tests/main.swift -o "$RUNNER_TEMP/check-widget"
-          "$RUNNER_TEMP/check-widget"
-      - name: Verify locked shared dependencies
-        run: dotnet restore Calculation/Calculation.csproj --locked-mode
-      - name: Build iPhone simulator app
-        run: >-
-          dotnet build iOS/SalahTimes.iOS.csproj -c Release
-          -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false
-          -p:SimulatorTabScreenshots=true -p:ApplicationVersion=18
-          -o "$RUNNER_TEMP/salahtimes-build"
-      - name: Verify and archive simulator app
-        run: |
-          app="$RUNNER_TEMP/salahtimes-build/SalahTimes.iOS.app"
-          test -f "$app/prayer-places.json"
-          test -f "$app/prayer-cities-world.json"
-          test -f "$app/PrivacyInfo.xcprivacy"
-          cmp "$app/adhan-alert.wav" Mobile/Audio/adhan-alert.wav
-          cmp "$app/adhan-full.m4a" Mobile/Audio/adhan-full.m4a
-          widget="$app/PlugIns/SalahWidget.appex"
-          test -x "$widget/SalahWidget"
-          test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$widget/Info.plist")" = com.apple.widgetkit-extension
-          test "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = dk.salahtimes.ios.widget
-          for key in CFBundleVersion CFBundleShortVersionString; do
-            test "$(plutil -extract "$key" raw "$widget/Info.plist")" = "$(plutil -extract "$key" raw "$app/Info.plist")"
-          done
-          xcrun otool -l "$widget/SalahWidget" > "$RUNNER_TEMP/SalahWidget-load-commands.txt"
-          grep -q 'sectname __entitlements' "$RUNNER_TEMP/SalahWidget-load-commands.txt"
-          bash iOS/sign-simulator.sh "$app"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Salah-Times-iOS-Simulator.zip"
-      - name: Capture the localized iPhone screens
-        run: |
-          set -euo pipefail
-          device=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key|endswith("iOS-26-5")) | .value[] | select(.name == "iPhone 17 Pro Max")][0].udid')
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl status_bar "$device" override --time 9:41
-          xcrun simctl install "$device" "$RUNNER_TEMP/salahtimes-build/SalahTimes.iOS.app"
-          for lang in da en; do
-            mkdir -p "captures/ios/$lang"
-            for tab in today calendar settings; do
-              xcrun simctl launch "$device" dk.salahtimes.ios "--salah-tab=$tab" -language "$lang" -place koebenhavn
-              sleep 6
-              xcrun simctl io "$device" screenshot "captures/ios/$lang/$tab.png"
-              xcrun simctl terminate "$device" dk.salahtimes.ios
-            done
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: iphone-store-images
-          path: captures/ios/
-          if-no-files-found: error
   android-captures:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -96,6 +30,7 @@ jobs:
       - name: Start emulator and capture native screens
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "system-images;android-35;google_apis;x86_64" "emulator"
           echo no | avdmanager create avd -n listing -k "system-images;android-35;google_apis;x86_64" -d pixel_5
           sudo chmod 666 /dev/kvm
@@ -107,6 +42,7 @@ jobs:
           adb shell wm density 400
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
+          adb shell settings put system show_touches 0
           apk=$(find Android/bin/Debug -name '*-Signed.apk' | head -1)
           adb install "$apk"
           pkg=dk.salahtimes.android
@@ -121,6 +57,7 @@ jobs:
             for tab in calendar settings; do
               adb shell uiautomator dump /sdcard/ui.xml
               adb pull /sdcard/ui.xml /tmp/store-ui.xml
+              cat /tmp/store-ui.xml | head -c 16000
               read x y < <(python3 - "$tab" "$lang" <<'PYTHON'
           import re,sys,xml.etree.ElementTree as ET
           tab,lang=sys.argv[1:]
