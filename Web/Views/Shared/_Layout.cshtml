@@ -100,6 +100,7 @@
     </main>
     <footer class="site-footer site-width">
         @await RenderSectionAsync("Footer", required: false)
+        <a asp-action="Support" asp-controller="Home">@T("Kontakt og support", "Contact and support")</a>
         <a asp-action="Privacy" asp-controller="Home">@T("Privatliv og statistik", "Privacy and analytics")</a>
         @if (ViewData["PlaceDataAttribution"] is true)
         {

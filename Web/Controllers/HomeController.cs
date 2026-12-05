@@ -357,6 +357,9 @@ public sealed class HomeController(
             .Where(group => group.Count() == 1 && PrayerDay.IsUsable(group.Single(), hanafi))
             .ToDictionary(group => group.Key, group => group.Single());
 
+    [HttpGet("/support")]
+    public IActionResult Support() => View();
+
     [HttpGet("/privatliv")]
     public IActionResult Privacy() => View();
 
