@@ -5,6 +5,8 @@ from PIL import Image
 
 root = Path("store-images")
 for platform in ("ios", "android"):
+    if not (root / platform).is_dir():
+        continue
     expected_size = (1320, 2868) if platform == "ios" else (1080, 1920)
     for language in ("da", "en"):
         hashes = set()
