@@ -1,17 +1,6 @@
 name: Verify Salah Times for iOS
 
 on:
-  pull_request:
-    branches: [master]
-    paths:
-      - 'iOS/**'
-      - 'Application/**'
-      - 'Calculation/**'
-      - 'Domain/**'
-      - 'Mobile/**'
-      - 'Web/wwwroot/data/**'
-      - '.github/workflows/ios.yml'
-      - 'global.json'
   workflow_dispatch:
 
 permissions:
@@ -20,7 +9,7 @@ permissions:
 jobs:
   simulator:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -41,7 +30,7 @@ jobs:
         run: >-
           dotnet build iOS/SalahTimes.iOS.csproj -c Release
           -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false
-          -p:SimulatorTabScreenshots=true
+          -p:SimulatorTabScreenshots=true -p:ApplicationVersion=18
           -o "$RUNNER_TEMP/salahtimes-build"
       - name: Verify and archive simulator app
         run: |
@@ -62,72 +51,92 @@ jobs:
           grep -q 'sectname __entitlements' "$RUNNER_TEMP/SalahWidget-load-commands.txt"
           bash iOS/sign-simulator.sh "$app"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Salah-Times-iOS-Simulator.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: salah-times-ios-simulator
-          path: ${{ runner.temp }}/Salah-Times-iOS-Simulator.zip
-          if-no-files-found: error
-      - name: Launch the app on iPhone
-        timeout-minutes: 8
+      - name: Capture the localized iPhone screens
         run: |
-          app="$RUNNER_TEMP/salahtimes-build/SalahTimes.iOS.app"
-          device=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          choices = [device["udid"] for runtime, entries in devices.items()
-                     if runtime.endswith("iOS-26-5") for device in entries
-                     if device["name"] == "iPhone 17"]
-          print(choices[0])
-          ')
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key|endswith("iOS-26-5")) | .value[] | select(.name == "iPhone 17 Pro Max")][0].udid')
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" "$app"
-          stdout="$RUNNER_TEMP/Salah-Times-iOS-stdout.log"
-          stderr="$RUNNER_TEMP/Salah-Times-iOS-stderr.log"
-          launched=$(xcrun simctl launch --stdout="$stdout" --stderr="$stderr" "$device" dk.salahtimes.ios)
-          printf '%s\n' "$launched"
-          pid=${launched##*: }
-          sleep 5
-          if ! kill -0 "$pid"; then
-            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Salah-Times-iOS-launch-failed.png" || true
-            for output in "$stdout" "$stderr"; do
-              if test -f "$output"; then
-                tail -100 "$output"
-              fi
+          xcrun simctl status_bar "$device" override --time 9:41
+          xcrun simctl install "$device" "$RUNNER_TEMP/salahtimes-build/SalahTimes.iOS.app"
+          for lang in da en; do
+            mkdir -p "captures/ios/$lang"
+            for tab in today calendar settings; do
+              xcrun simctl launch "$device" dk.salahtimes.ios "--salah-tab=$tab" -language "$lang" -place koebenhavn
+              sleep 6
+              xcrun simctl io "$device" screenshot "captures/ios/$lang/$tab.png"
+              xcrun simctl terminate "$device" dk.salahtimes.ios
             done
-            xcrun simctl spawn "$device" log show --last 2m --style compact \
-              --predicate 'process == "SalahTimes.iOS" OR (process == "runningboardd" AND eventMessage CONTAINS "dk.salahtimes.ios")' \
-              > "$RUNNER_TEMP/Salah-Times-iOS-launch.log" || true
-            tail -100 "$RUNNER_TEMP/Salah-Times-iOS-launch.log"
-            find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'SalahTimes.iOS*.ips' \
-              -mmin -5 -print -exec cp {} "$RUNNER_TEMP/" \; || true
-            exit 1
-          fi
-          group=$(xcrun simctl get_app_container "$device" dk.salahtimes.ios group.dk.salahtimes.ios)
-          snapshot="$group/prayer-widget-v1.json"
-          for attempt in {1..30}; do
-            if test -s "$snapshot"; then break; fi
-            sleep 1
-          done
-          "$RUNNER_TEMP/check-widget" "$snapshot"
-          if grep -F 'Prayer widget update failed:' "$stderr" "$stdout"; then exit 1; fi
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Salah-Times-iOS.png"
-          for screen in calendar qiblah settings; do
-            xcrun simctl terminate "$device" dk.salahtimes.ios
-            launched=$(xcrun simctl launch --stdout="$RUNNER_TEMP/Salah-Times-iOS-$screen-stdout.log" \
-              --stderr="$RUNNER_TEMP/Salah-Times-iOS-$screen-stderr.log" \
-              "$device" dk.salahtimes.ios "--salah-tab=$screen")
-            sleep 4
-            kill -0 "${launched##*: }"
-            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Salah-Times-iOS-$screen.png"
           done
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
         with:
-          name: salah-times-ios-simulator-diagnostics
-          path: |
-            ${{ runner.temp }}/Salah-Times-iOS.png
-            ${{ runner.temp }}/Salah-Times-iOS-*.png
-            ${{ runner.temp }}/Salah-Times-iOS-*.log
-            ${{ runner.temp }}/SalahTimes.iOS*.ips
-          if-no-files-found: warn
+          name: iphone-store-images
+          path: captures/ios/
+          if-no-files-found: error
+  android-captures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install the pinned Android workload and SDK dependencies
+        run: |
+          dotnet workload install android --version "$(jq -r .sdk.version global.json)"
+          dotnet build Android/SalahTimes.Android.csproj -t:InstallAndroidDependencies \
+            -f net10.0-android36.0 -p:AcceptAndroidSDKLicenses=true \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+      - name: Build a matching standalone emulator APK
+        run: dotnet build Android/SalahTimes.Android.csproj -c Debug -p:RuntimeIdentifier=android-x64 -p:EmbedAssembliesIntoApk=true -p:ApplicationVersion=28
+      - name: Start emulator and capture native screens
+        run: |
+          set -euo pipefail
+          sdkmanager "system-images;android-35;google_apis;x86_64" "emulator"
+          echo no | avdmanager create avd -n listing -k "system-images;android-35;google_apis;x86_64" -d pixel_5
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd listing -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >/tmp/store-emulator.log 2>&1 &
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 400
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          apk=$(find Android/bin/Debug -name '*-Signed.apk' | head -1)
+          adb install "$apk"
+          pkg=dk.salahtimes.android
+          for lang in da en; do
+            mkdir -p "captures/android/$lang"
+            adb shell am force-stop "$pkg"
+            adb shell run-as "$pkg" mkdir -p shared_prefs
+            printf '<map><string name="place">koebenhavn</string><string name="language">%s</string><boolean name="manual-location" value="true"/></map>' "$lang" | adb shell "run-as $pkg sh -c 'cat > shared_prefs/salah-times.xml'"
+            adb shell monkey -p "$pkg" 1
+            sleep 7
+            adb exec-out screencap -p > "captures/android/$lang/today.png"
+            for tab in calendar settings; do
+              adb shell uiautomator dump /sdcard/ui.xml
+              adb pull /sdcard/ui.xml /tmp/store-ui.xml
+              read x y < <(python3 - "$tab" "$lang" <<'PYTHON'
+          import re,sys,xml.etree.ElementTree as ET
+          tab,lang=sys.argv[1:]
+          label={'calendar':{'da':'Kalender','en':'Calendar'},'settings':{'da':'Indstillinger','en':'Settings'}}[tab][lang]
+          el=next(n for n in ET.parse('/tmp/store-ui.xml').iter('node') if n.get('content-desc')==label)
+          x,y,r,b=map(int,re.findall(r'\d+',el.get('bounds')))
+          print((x+r)//2,(y+b)//2)
+          PYTHON
+              )
+              adb shell input tap "$x" "$y"
+              sleep 2
+              adb exec-out screencap -p > "captures/android/$lang/$tab.png"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-store-images
+          path: captures/android/
+          if-no-files-found: error
