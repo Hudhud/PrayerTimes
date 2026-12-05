@@ -62,6 +62,10 @@ internal sealed class SettingsViewController(PrayerAppState state, PrayerReminde
         editAngles.AccessibilityLabel = T($"Skift vinkler. {angleSummary}", $"Change angles. {angleSummary}");
         AddSection(T("Fajr- og Isha-vinkler", "Fajr and Isha angles"), ActionRows(editAngles));
 
+        AddSection("Fajr", MutedLabel(PrayerStartSigns.Fajr(State.English)));
+        AddSection("Maghrib", MutedLabel(PrayerStartSigns.Maghrib(State.English)));
+        AddSection("Isha", MutedLabel(PrayerStartSigns.Isha(State.English)));
+
         var language = Choice(T("Sprog", "Language"), "Dansk", "English", State.English, State.SetLanguage);
         AddSection(T("Sprog", "Language"), language);
 
