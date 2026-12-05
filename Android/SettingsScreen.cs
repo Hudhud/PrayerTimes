@@ -279,8 +279,11 @@ public sealed partial class MainActivity
         AddMethodSection(T("Beregningen", "Calculation"),
             T($"Salah Times beregner solens position for det valgte sted. Dine vinkler under horisonten er {AngleSummary}. Du kan ændre dem under Indstillinger. Tiderne rundes op til nærmeste minut.",
               $"Salah Times calculates the sun’s position for the selected place. Your angles below the horizon are {AngleSummary}. You can change them in Settings. Times are rounded up to the next minute."));
+        AddMethodSection("Fajr", PrayerStartSigns.Fajr(language.IsEnglish));
         AddMethodSection("Dhuhr", T("Ved solmiddag står solen højest på himlen. Dhuhr-bønnen indtræder, så snart solen har passeret det punkt og begynder at synke mod vest.", "The sun is highest at solar noon. Dhuhr begins once the sun has cleared the meridian."));
         AddMethodSection("Asr", T("Asr er den islamiske eftermiddagsbøn. Med standardmetoden indtræder Asr, når skyggen af en lodret genstand er lige så lang som genstanden selv plus dens skyggelængde ved solmiddag. Med Hanafi-metoden lægger man to gange genstandens længde til skyggelængden ved solmiddag.", "Asr is the afternoon prayer. The Standard method adds one object length to its noon shadow. The Hanafi method adds two."));
+        AddMethodSection("Maghrib", PrayerStartSigns.Maghrib(language.IsEnglish));
+        AddMethodSection("Isha", PrayerStartSigns.Isha(language.IsEnglish));
         AddMethodSection(helpTitle, help);
     }
 

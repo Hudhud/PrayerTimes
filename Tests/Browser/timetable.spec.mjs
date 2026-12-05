@@ -1053,3 +1053,19 @@ test('website settings allow automatic location to be started and stopped withou
     await expect(location.locator('[data-auto-place]')).toBeHidden();
     await expect(location).toContainText('Odense');
 });
+
+test('settings explains the start of each prayer in both languages', async ({ page }) => {
+    for (const [url, link, signs] of [
+        ['/indstillinger', 'Sådan beregnes bønnetiderne', ['langs den østlige horisont', 'hele solskiven', 'aftenskæret er forsvundet']],
+        ['/en/settings', 'How prayer times are calculated', ['along the eastern horizon', 'the entire sun', 'evening twilight has faded']]
+    ]) {
+        await page.goto(url);
+        await page.getByRole('link', { name: link, exact: true }).click();
+        for (const prayer of ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
+            await expect(page.getByRole('heading', { name: prayer, exact: true })).toBeVisible();
+        }
+        for (const sign of signs) {
+            await expect(page.getByText(sign, { exact: false })).toBeVisible();
+        }
+    }
+});
