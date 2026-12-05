@@ -66,3 +66,9 @@ jobs:
           name: Salah-Times-store-release-kit
           path: release-package/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: inputs.listing_files != ''
+        with:
+          name: Salah-Times-localized-contact-sheets
+          path: release-package/*/preview-*.jpg
+          if-no-files-found: error
